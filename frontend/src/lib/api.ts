@@ -1,11 +1,25 @@
 import { getTelegramWebApp } from "./telegram";
+import { handleStandaloneRequest } from "./standaloneStore";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+const CONFIGURED_API = process.env.NEXT_PUBLIC_API_URL || "";
+
+function shouldUseLiveBackend(): boolean {
+  if (CONFIGURED_API) return true;
+  if (typeof window !== "undefined") {
+    return window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1";
+  }
+  return false;
+}
 
 export async function apiRequest<T>(
   path: string,
   options: RequestInit & { idempotencyKey?: string } = {}
 ): Promise<T> {
+  if (!shouldUseLiveBackend()) {
+    return handleStandaloneRequest<T>(path, options);
+  }
+
+  const baseUrl = CONFIGURED_API || "http://localhost:8000";
   const tg = getTelegramWebApp();
   const headers = new Headers(options.headers || {});
   headers.set("Content-Type", "application/json");
@@ -16,24 +30,32 @@ export async function apiRequest<T>(
     headers.set("Idempotency-Key", options.idempotencyKey);
   }
 
-  const res = await fetch(`${API_BASE}${path}`, {
-    ...options,
-    headers,
-    cache: "no-store",
-  });
+  try {
+    const res = await fetch(`${baseUrl}${path}`, {
+      ...options,
+      headers,
+      cache: "no-store",
+    });
 
-  if (!res.ok) {
-    let detail = "Server bilan aloqada xatolik yuz berdi";
-    try {
-      const errJson = await res.json();
-      if (errJson.detail) detail = errJson.detail;
-    } catch {
-      // ignore
+    if (!res.ok) {
+      let detail = "Server bilan aloqada xatolik yuz berdi";
+      try {
+        const errJson = await res.json();
+        if (errJson.detail) detail = errJson.detail;
+      } catch {
+        // ignore
+      }
+      throw new Error(detail);
     }
-    throw new Error(detail);
-  }
 
-  return res.json() as Promise<T>;
+    return (await res.json()) as T;
+  } catch (err) {
+    // Graceful fallback if backend is not yet deployed alongside Vercel frontend
+    if (typeof window !== "undefined" && window.location.hostname.endsWith("vercel.app")) {
+      return handleStandaloneRequest<T>(path, options);
+    }
+    throw err;
+  }
 }
 
 export function formatUZS(amount: number): string {

@@ -1,0 +1,605 @@
+import {
+  AIChatMessage,
+  AINews,
+  AITool,
+  AdminStats,
+  Article,
+  BackupLog,
+  BudgetEntry,
+  BudgetSummary,
+  CartSummary,
+  Category,
+  HomeFeed,
+  Order,
+  Product,
+  SegmentOption,
+  UserProfile,
+} from "./types";
+
+const SEGMENTS: SegmentOption[] = [
+  { id: "pregnant", label: "Bo'lajak ona", emoji: "🤰", desc: "Homiladorlik va tug'ruqqa tayyorgarlik" },
+  { id: "0-1", label: "0–1 yoshli farzand", emoji: "👶", desc: "Chaqaloq parvarishi, uyqu va oziqlantirish" },
+  { id: "1-3", label: "1–3 yoshli farzand", emoji: "🧸", desc: "Ilk qadamlar, nutq va Montessori mashg'ulotlari" },
+  { id: "3-6", label: "3–6 yoshli farzand", emoji: "🎨", desc: "Bog'cha, ijodkorlik va maktabga tayyorgarlik" },
+  { id: "school", label: "Maktab yoshidagi farzand", emoji: "📚", desc: "Ta'lim, kun tartibi va tarbiya" },
+  { id: "homemaker", label: "Uy bekasi va daromad", emoji: "💼", desc: "Oilaviy budjet va uyda daromad topish" },
+];
+
+const CATEGORIES: Category[] = [
+  { id: 1, slug: "bolalar-kiyimlari", name: "Bolalar kiyimlari", icon: "👶", description: "100% paxta va mavsumiy kiyimlar" },
+  { id: 2, slug: "oyinchoqlar", name: "O'yinchoqlar", icon: "🧸", description: "Montessori va xavfsiz o'yinchoqlar" },
+  { id: 3, slug: "bolalar-parvarishi", name: "Bolalar parvarishi", icon: "🧴", description: "Gipoallergen parvarish vositalari" },
+  { id: 4, slug: "onalar-uchun", name: "Onalar uchun", icon: "🌷", description: "Onalar qulayligi va aksessuarlar" },
+  { id: 5, slug: "homiladorlik", name: "Homiladorlik", icon: "🤰", description: "Bo'lajak onalar uchun to'plamlar" },
+  { id: 6, slug: "uy-rozgor", name: "Uy-ro'zg'or", icon: "🏡", description: "Uy ishlarini yengillashtiruvchi buyumlar" },
+  { id: 7, slug: "talimiy-mahsulotlar", name: "Ta'limiy mahsulotlar", icon: "📚", description: "Kitoblar va rivojlantiruvchi kartochkalar" },
+];
+
+const INITIAL_PRODUCTS: Product[] = [
+  {
+    id: 1,
+    category_id: 1,
+    category_name: "Bolalar kiyimlari",
+    title: "Organik paxta bodi to'plami (3 dona)",
+    slug: "organik-paxta-bodi-3",
+    description: "Chaqaloqning nozik terisi uchun 100% tabiiy organik paxtadan tikilgan yumshoq bodi to'plami.",
+    price_uzs: 165000,
+    old_price_uzs: 210000,
+    discount_percent: 21,
+    stock: 20,
+    image_url: "https://images.unsplash.com/photo-1522771930-78848d9293e8?auto=format&fit=crop&w=800&q=80",
+    gallery: ["https://images.unsplash.com/photo-1522771930-78848d9293e8?auto=format&fit=crop&w=800&q=80"],
+    target_segments: ["0-1", "pregnant"],
+    delivery_info: "Toshkent bo'ylab 24 soatda, viloyatlarga 2-3 kunda",
+    return_policy: "7 kun ichida sifat tekshiruvi bilan qaytarish kafolati",
+    is_featured: true,
+    rating: 4.9,
+    reviews_count: 42,
+    is_favorite: false,
+  },
+  {
+    id: 2,
+    category_id: 2,
+    category_name: "O'yinchoqlar",
+    title: "Montessori yog'och sorter va piramida",
+    slug: "montessori-yogoch-sorter",
+    description: "Ekologik toza tabiiy yog'ochdan yasalgan, rang va shakllarni o'rgatuvchi Montessori to'plami.",
+    price_uzs: 148000,
+    old_price_uzs: 185000,
+    discount_percent: 20,
+    stock: 18,
+    image_url: "https://images.unsplash.com/photo-1596461404969-9ae70f2830c1?auto=format&fit=crop&w=800&q=80",
+    gallery: ["https://images.unsplash.com/photo-1596461404969-9ae70f2830c1?auto=format&fit=crop&w=800&q=80"],
+    target_segments: ["1-3", "3-6"],
+    delivery_info: "Toshkent bo'ylab 24 soatda, viloyatlarga 2-3 kunda",
+    return_policy: "7 kun ichida sifat tekshiruvi bilan qaytarish kafolati",
+    is_featured: true,
+    rating: 5.0,
+    reviews_count: 64,
+    is_favorite: false,
+  },
+  {
+    id: 3,
+    category_id: 3,
+    category_name: "Bolalar parvarishi",
+    title: "Gipoallergen chaqaloq cho'milish to'plami",
+    slug: "gipoallergen-chomilish-toplami",
+    description: "Ko'zni achishtirmaydigan tabiiy romashkali shampun, yumshoq gel va namlantiruvchi krem to'plami.",
+    price_uzs: 135000,
+    old_price_uzs: 160000,
+    discount_percent: 16,
+    stock: 25,
+    image_url: "https://images.unsplash.com/photo-1515488042361-ee00e0ddd4e4?auto=format&fit=crop&w=800&q=80",
+    gallery: ["https://images.unsplash.com/photo-1515488042361-ee00e0ddd4e4?auto=format&fit=crop&w=800&q=80"],
+    target_segments: ["0-1", "1-3", "pregnant"],
+    delivery_info: "Toshkent bo'ylab 24 soatda, viloyatlarga 2-3 kunda",
+    return_policy: "7 kun ichida sifat tekshiruvi bilan qaytarish kafolati",
+    is_featured: true,
+    rating: 4.9,
+    reviews_count: 37,
+    is_favorite: false,
+  },
+  {
+    id: 4,
+    category_id: 4,
+    category_name: "Onalar uchun",
+    title: "Ko'p funksiyali ona ryukzaki (termo cho'ntakli)",
+    slug: "kop-funksiyali-ona-ryukzaki",
+    description: "Bola butilkasini issiq saqlovchi 3 ta termo cho'ntak, suv o'tkazmaydigan mato va kolyaska ilgaklari bilan.",
+    price_uzs: 289000,
+    old_price_uzs: 350000,
+    discount_percent: 17,
+    stock: 14,
+    image_url: "https://images.unsplash.com/photo-1553062407-98eeb64c6a62?auto=format&fit=crop&w=800&q=80",
+    gallery: ["https://images.unsplash.com/photo-1553062407-98eeb64c6a62?auto=format&fit=crop&w=800&q=80"],
+    target_segments: ["pregnant", "0-1", "1-3"],
+    delivery_info: "Toshkent bo'ylab 24 soatda, viloyatlarga 2-3 kunda",
+    return_policy: "7 kun ichida sifat tekshiruvi bilan qaytarish kafolati",
+    is_featured: true,
+    rating: 4.9,
+    reviews_count: 78,
+    is_favorite: false,
+  },
+  {
+    id: 5,
+    category_id: 5,
+    category_name: "Homiladorlik",
+    title: "U-shaklli homiladorlar uchun anatomik yostiq",
+    slug: "u-shaklli-homilador-yostiq",
+    description: "Bel va qorinni yumshoq qo'llab-quvvatlab, tinch uyqu beruvchi anatomik yostiq.",
+    price_uzs: 265000,
+    old_price_uzs: 310000,
+    discount_percent: 15,
+    stock: 16,
+    image_url: "https://images.unsplash.com/photo-1522771739844-6a9f6d5f14af?auto=format&fit=crop&w=800&q=80",
+    gallery: ["https://images.unsplash.com/photo-1522771739844-6a9f6d5f14af?auto=format&fit=crop&w=800&q=80"],
+    target_segments: ["pregnant", "0-1"],
+    delivery_info: "Toshkent bo'ylab 24 soatda, viloyatlarga 2-3 kunda",
+    return_policy: "7 kun ichida sifat tekshiruvi bilan qaytarish kafolati",
+    is_featured: true,
+    rating: 5.0,
+    reviews_count: 91,
+    is_favorite: false,
+  },
+  {
+    id: 6,
+    category_id: 7,
+    category_name: "Ta'limiy mahsulotlar",
+    title: "O'zbekcha ertaklar va rivojlantiruvchi kartochkalar",
+    slug: "ozbekcha-ertaklar-kartochkalar",
+    description: "Yorqin illustratsiyali 40 ta so'z boyligini oshiruvchi kartochka va o'zbek tilidagi tarbiyaviy ertaklar kitobi.",
+    price_uzs: 98000,
+    old_price_uzs: 125000,
+    discount_percent: 22,
+    stock: 30,
+    image_url: "https://images.unsplash.com/photo-1512820790803-83ca734da794?auto=format&fit=crop&w=800&q=80",
+    gallery: ["https://images.unsplash.com/photo-1512820790803-83ca734da794?auto=format&fit=crop&w=800&q=80"],
+    target_segments: ["1-3", "3-6", "school"],
+    delivery_info: "Toshkent bo'ylab 24 soatda, viloyatlarga 2-3 kunda",
+    return_policy: "7 kun ichida sifat tekshiruvi bilan qaytarish kafolati",
+    is_featured: true,
+    rating: 4.9,
+    reviews_count: 47,
+    is_favorite: false,
+  },
+];
+
+const INITIAL_ARTICLES: Article[] = [
+  {
+    id: 1,
+    slug: "chaqaloq-uyqusi-va-tinch-tartib",
+    title: "0–1 yoshli chaqaloqda sog'lom uyqu tartibini qanday shakllantirish mumkin?",
+    summary: "Chaqaloqning tinch uxlashi uchun xona harorati, kechki marosimlar va qulay paxta kiyim tanlash bo'yicha pediatr tavsiyalari.",
+    content:
+      "Chaqaloq hayotining birinchi yilida uyqu miya rivojlanishi uchun hal qiluvchi ahamiyatga ega.\n\n1. Xona haroratini 20–22°C, namlikni esa 50–60% atrofida saqlang.\n2. Har kuni bir xil vaqtda iliq cho'milish va tinch allalash marosimini odat qiling.\n3. Tabiiy 100% paxta kiyimlar terini nafas oldiradi.\n\nEslatma: Har qanday uyqu buzilishi uzoq davom etsa, pediatr bilan maslahatlashing.",
+    category: "Bola tarbiyasi",
+    target_segments: ["0-1", "pregnant"],
+    source_name: "Ona va Bola Ilmiy Markazi",
+    published_at: new Date().toISOString(),
+    is_expert_verified: true,
+    expert_name: "Dr. Dilnoza Rustamova (Pediatr)",
+    image_url: "https://images.unsplash.com/photo-1519689680058-324335c77eba?auto=format&fit=crop&w=800&q=80",
+    linked_products: [INITIAL_PRODUCTS[0], INITIAL_PRODUCTS[2]],
+    read_minutes: 4,
+    views_count: 245,
+    is_favorite: false,
+  },
+  {
+    id: 2,
+    slug: "montessori-usuli-uyda-15-daqiqa",
+    title: "1–3 yoshli bola bilan uyda kuniga 15 daqiqa Montessori mashg'uloti",
+    summary: "Qimmat kurslarsiz ham bolaning mustaqilligi, nutqi va mayda motorikasini rivojlantirishning eng samarali usullari.",
+    content:
+      "Montessori falsafasining asosiy qoidasi — «Menga o'zim qilishimga yordam ber».\n\n• Bolaga xavfsiz muhit yarating va tanlov imkoniyatini bering.\n• Rangli yog'och sorterlar, piramidalar va rasmli kartochkalar bilan kuniga 15 daqiqa shug'ullaning.\n• Mashg'ulot davomida telefonni chetga olib qo'ying.",
+    category: "Bolalar rivojlanishi",
+    target_segments: ["1-3", "3-6"],
+    source_name: "Pedagogika va Rivojlanish Portali",
+    published_at: new Date().toISOString(),
+    is_expert_verified: true,
+    expert_name: "Malika Toshmatova (Bolalar psixologi)",
+    image_url: "https://images.unsplash.com/photo-1503454537195-1dcabb73ffb9?auto=format&fit=crop&w=800&q=80",
+    linked_products: [INITIAL_PRODUCTS[1], INITIAL_PRODUCTS[5]],
+    read_minutes: 5,
+    views_count: 318,
+    is_favorite: false,
+  },
+  {
+    id: 3,
+    slug: "uyda-ai-yordamida-daromad-topish",
+    title: "Onalar uchun uyda turib telefon va AI yordamida daromad topishning 5 usuli",
+    summary: "Farzand tarbiyasidan ajralmagan holda kuniga 2 soat vaqt ajratib qo'shimcha daromad topish bo'yicha amaliy qo'llanma.",
+    content:
+      "1. Canva va AI yordamida kichik bizneslar uchun katalog va storis dizayni.\n2. Telegram do'konlar uchun o'zbekcha matnlar (kopirayting) yozish.\n3. Bolalar uchun rivojlantiruvchi PDF varaqalar tayyorlab sotish.\n4. Onlayn do'kon operatori sifatida buyurtmalarni boshqarish.",
+    category: "Uyda daromad topish",
+    target_segments: ["homemaker", "3-6", "school", "1-3"],
+    source_name: "Ayollar Raqamli Akademiyasi",
+    published_at: new Date().toISOString(),
+    is_expert_verified: true,
+    expert_name: "Aziza Qodirova (Raqamli marketing eksperti)",
+    image_url: "https://images.unsplash.com/photo-1522202176988-66273c2fd55f?auto=format&fit=crop&w=800&q=80",
+    linked_products: [],
+    read_minutes: 5,
+    views_count: 410,
+    is_favorite: false,
+  },
+];
+
+const INITIAL_TOOLS: AITool[] = [
+  {
+    id: 1,
+    name: "Canva AI",
+    category: "Dizayn va kontent",
+    description: "Telefonda tayyor shablonlar bilan banner, taklifnoma va storis yasash.",
+    how_it_helps_mothers: "Uyda turib kichik do'konlar uchun dizayn xizmati ko'rsatish va daromad topishda juda qulay.",
+    url: "https://www.canva.com",
+    is_free: true,
+    uzbek_supported: true,
+    icon: "🎨",
+  },
+  {
+    id: 2,
+    name: "Google Gemini",
+    category: "O'zbekcha AI yordamchi",
+    description: "Matn yozish, tarjima qilish, darslarni tushuntirish va reja tuzish vositasi.",
+    how_it_helps_mothers: "Maktab darslarida bolalarga tushuntirish, ertak yozish va haftalik taomnoma tuzishda yordam beradi.",
+    url: "https://gemini.google.com",
+    is_free: true,
+    uzbek_supported: true,
+    icon: "✨",
+  },
+  {
+    id: 3,
+    name: "CapCut AI",
+    category: "Video montaj",
+    description: "Telefonda avtomatik subtitr va chiroyli videolar tayyorlash ilovasi.",
+    how_it_helps_mothers: "Oila xotiralari yoki onlayn do'kon uchun mahsulot videolarini 5 daqiqada montaj qilish mumkin.",
+    url: "https://www.capcut.com",
+    is_free: true,
+    uzbek_supported: true,
+    icon: "🎬",
+  },
+];
+
+const INITIAL_NEWS: AINews[] = [
+  {
+    id: 1,
+    title_uz: "Google Gemini ilovasida Connected Apps imkoniyati bosqichma-bosqich ishga tushmoqda",
+    original_title: "Bringing Connected Apps to AI Mode in Search and the Gemini app",
+    source_name: "Google Official Blog",
+    original_url: "https://blog.google/intl/en-in/products/bringing-connected-apps-to-ai-mode-in-search-and-the-gemini-app-in-india/",
+    published_at: new Date().toISOString(),
+    collected_at: new Date().toISOString(),
+    summary_uz: "Google qidiruvning AI rejimi va Gemini ilovasida tashqi ilovalarni ulash imkoniyatini bosqichma-bosqich joriy etmoqda.",
+    relevance_for_mothers: "Kelajakda onalar bitta so'rov orqali taqvim, xaridlar va kundalik ilovalarni ovozli boshqarishi osonlashadi.",
+    verification_status: "approved",
+    is_published: true,
+  },
+  {
+    id: 2,
+    title_uz: "Anthropic yangi Claude Opus 5.6 va Sonnet 5.6 modellarini e'lon qildi",
+    original_title: "Introducing Claude Opus 5.6 and Sonnet 5.6",
+    source_name: "Anthropic",
+    original_url: "https://www.anthropic.com/claude-opus-5-6-and-sonnet-5-6",
+    published_at: new Date().toISOString(),
+    collected_at: new Date().toISOString(),
+    summary_uz: "Anthropic matn bilan ishlash, tahlil va uzoq kontekstda aniqroq javob beruvchi yangi avlod Claude modellarini taqdim etdi.",
+    relevance_for_mothers: "Onlayn ishlaydigan ayollar uchun matn yozish, tarjima va ta'limiy materiallar tayyorlash sifati yanada oshadi.",
+    verification_status: "approved",
+    is_published: true,
+  },
+];
+
+const DEV_CALENDAR = [
+  { age: "0–3 oy", segment: "0-1", milestone: "Boshni ko'tarish, tovushga burilish va onaga tabassum qilish", tip: "Har kuni qorincha ustida yotqizish mashqini 3–5 daqiqadan boshlang." },
+  { age: "4–6 oy", segment: "0-1", milestone: "Ag'darilish, buyumlarni ushlash va turli tovushlar chiqarish", tip: "Yumshoq rangli shiqildoqlar va xavfsiz tish qashig'ichlar bilan o'ynang." },
+  { age: "7–12 oy", segment: "0-1", milestone: "Mustaqil o'tirish, emaklash, ilk so'zlar va qo'shimcha ovqatlanish", tip: "Silikonli idishlar orqali mustaqil ovqatlanishni rag'batlantiring." },
+  { age: "1–3 yosh", segment: "1-3", milestone: "Yurish, so'z boyligi, shakl va ranglarni ajratish", tip: "Montessori yog'och sorter va piramidalar bilan kuniga 15 daqiqa shug'ullaning." },
+  { age: "3–6 yosh", segment: "3-6", milestone: "Mantiqiy fikrlash, harf va raqamlar, ijtimoiy muloqot", tip: "3D konstruktor va rasmli ertak kitoblari orqali tasavvurni kuchaytiring." },
+];
+
+interface LocalState {
+  user: UserProfile;
+  products: Product[];
+  cart: Record<number, number>;
+  orders: Order[];
+  chat: AIChatMessage[];
+  budget: BudgetEntry[];
+  news: AINews[];
+  backups: BackupLog[];
+}
+
+const STORAGE_KEY = "onalar_dokoni_standalone_v1";
+
+function loadState(): LocalState {
+  if (typeof window !== "undefined") {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      try {
+        return JSON.parse(raw) as LocalState;
+      } catch {
+        // reset
+      }
+    }
+  }
+  return {
+    user: {
+      id: 1,
+      telegram_id: 123456789,
+      first_name: "Madina",
+      last_name: "Karimova",
+      username: "madina_ona",
+      segment: null,
+      is_admin: true,
+      notify_daily_tip: true,
+      notify_discounts: true,
+      notify_news: false,
+      notify_orders: true,
+      bonus_points: 15000,
+    },
+    products: INITIAL_PRODUCTS,
+    cart: {},
+    orders: [],
+    chat: [],
+    budget: [],
+    news: INITIAL_NEWS,
+    backups: [],
+  };
+}
+
+function saveState(state: LocalState) {
+  if (typeof window !== "undefined") {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  }
+}
+
+function getCartSummary(state: LocalState): CartSummary {
+  const items = Object.entries(state.cart)
+    .filter(([, qty]) => qty > 0)
+    .map(([pid, qty]) => {
+      const p = state.products.find((x) => x.id === Number(pid));
+      if (!p) return null;
+      return {
+        product_id: p.id,
+        title: p.title,
+        price_uzs: p.price_uzs,
+        old_price_uzs: p.old_price_uzs,
+        image_url: p.image_url,
+        quantity: qty,
+        line_total_uzs: p.price_uzs * qty,
+      };
+    })
+    .filter((x): x is NonNullable<typeof x> => Boolean(x));
+
+  return {
+    items,
+    items_count: items.reduce((acc, i) => acc + i.quantity, 0),
+    subtotal_uzs: items.reduce((acc, i) => acc + i.line_total_uzs, 0),
+    free_delivery_threshold_uzs: 300000,
+  };
+}
+
+function buildAiReply(message: string): string {
+  const lower = message.toLowerCase();
+  if (["dori", "isitma", "harorat", "antibiotik", "tashxis", "kasal", "og'riq"].some((k) => lower.includes(k))) {
+    return "⚠️ Muhim tibbiy eslatma: Men AI yordamchiman — tibbiy tashxis qo‘ya olmayman va dori tavsiya qila olmayman. Iltimos, pediatr yoki shifokorga (shoshilinch holatda 103 ga) murojaat qiling.";
+  }
+  if (lower.includes("ertak")) {
+    return "🌙 Qisqa ertak: Mehribon quyoncha va yulduzcha.\nBir bor ekan, kichkina oq quyoncha har oqshom yulduzcha bilan suhbatlashib, onasini quchoqlab shirin uyquga ketar ekan. ✨";
+  }
+  if (lower.includes("daromad") || lower.includes("ish")) {
+    return "💼 Uyda daromad topish uchun 3 ta eng qulay yo‘nalish:\n1. Canva orqali storis va katalog dizayni\n2. Telegram do‘konlar uchun o‘zbekcha matnlar yozish\n3. Onlayn do‘kon operatori sifatida ishlash.";
+  }
+  return "🧸 Uyda o‘ynash uchun foydali mashg‘ulotlar:\n1. Ranglarni ajratish (10 daqiqa)\n2. Plastilindan mevalar yasash\n3. Birgalikda 15 daqiqa rasmli kitob o‘qish.\n\nSavolingizni bemalol yozing — yordam beraman! 🌷";
+}
+
+export async function handleStandaloneRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const state = loadState();
+  const method = (options.method || "GET").toUpperCase();
+  const body = options.body ? JSON.parse(String(options.body)) : null;
+
+  if (path === "/api/auth/me") return state.user as T;
+  if (path === "/api/profile/segments") return SEGMENTS as T;
+
+  if (path === "/api/profile/onboarding" && method === "POST") {
+    state.user.segment = body.segment;
+    saveState(state);
+    return state.user as T;
+  }
+
+  if (path === "/api/profile/notifications" && method === "PUT") {
+    Object.assign(state.user, body);
+    saveState(state);
+    return state.user as T;
+  }
+
+  if (path === "/api/content/home") {
+    const feed: HomeFeed = {
+      greeting: `Assalomu alaykum, ${state.user.first_name}! 🌷`,
+      daily_tip: "Bugun farzandingiz bilan 15 daqiqa kitob o‘qing va o‘zingizga ham vaqt ajrating ❤️",
+      promo: {
+        code: "ONA10",
+        title: "Onalar uchun 10% chegirma",
+        subtitle: "300 000 so'mdan yuqori xaridlarga Toshkent bo'ylab bepul yetkazib berish",
+      },
+      featured_products: state.products.slice(0, 6),
+      popular_articles: INITIAL_ARTICLES,
+      latest_news: state.news.filter((n) => n.is_published),
+    };
+    return feed as T;
+  }
+
+  if (path === "/api/content/articles") return INITIAL_ARTICLES as T;
+  if (path === "/api/content/dev-calendar") return DEV_CALENDAR as T;
+  if (path === "/api/shop/categories") return CATEGORIES as T;
+  if (path.startsWith("/api/shop/products")) return state.products as T;
+  if (path === "/api/shop/cart" && method === "GET") return getCartSummary(state) as T;
+
+  if (path === "/api/shop/cart" && method === "POST") {
+    if (body.quantity <= 0) delete state.cart[body.product_id];
+    else state.cart[body.product_id] = body.quantity;
+    saveState(state);
+    return getCartSummary(state) as T;
+  }
+
+  if (path.startsWith("/api/shop/favorites/product/") && method === "POST") {
+    const pid = Number(path.split("/").pop());
+    const prod = state.products.find((p) => p.id === pid);
+    if (prod) prod.is_favorite = !prod.is_favorite;
+    saveState(state);
+    return { is_favorite: Boolean(prod?.is_favorite) } as T;
+  }
+
+  if (path === "/api/shop/orders" && method === "GET") return state.orders as T;
+
+  if (path === "/api/shop/orders" && method === "POST") {
+    const summary = getCartSummary(state);
+    const discount = body.promo_code?.toUpperCase() === "ONA10" ? Math.floor(summary.subtotal_uzs * 0.1) : 0;
+    const fee = body.delivery_zone === "pickup" ? 0 : body.delivery_zone === "region" ? 35000 : summary.subtotal_uzs >= 300000 ? 0 : 20000;
+    const order: Order = {
+      id: Date.now(),
+      order_number: `ON-${String(Date.now()).slice(-6)}`,
+      status: "accepted",
+      status_label: "Qabul qilindi",
+      payment_method: body.payment_method,
+      delivery_zone: body.delivery_zone,
+      delivery_fee_uzs: fee,
+      subtotal_uzs: summary.subtotal_uzs,
+      discount_uzs: discount,
+      total_uzs: Math.max(0, summary.subtotal_uzs - discount + fee),
+      customer_name: body.customer_name,
+      customer_phone: body.customer_phone,
+      delivery_address: body.delivery_address,
+      created_at: new Date().toISOString(),
+      items: summary.items.map((i) => ({
+        product_id: i.product_id,
+        product_title: i.title,
+        unit_price_uzs: i.price_uzs,
+        quantity: i.quantity,
+        line_total_uzs: i.line_total_uzs,
+      })),
+    };
+    state.orders.unshift(order);
+    state.cart = {};
+    saveState(state);
+    return order as T;
+  }
+
+  if (path === "/api/ai/chat" && method === "GET") return state.chat as T;
+  if (path === "/api/ai/chat" && method === "POST") {
+    const userMsg: AIChatMessage = { id: Date.now(), role: "user", content: body.message, created_at: new Date().toISOString() };
+    const botMsg: AIChatMessage = { id: Date.now() + 1, role: "assistant", content: buildAiReply(body.message), created_at: new Date().toISOString() };
+    state.chat.push(userMsg, botMsg);
+    saveState(state);
+    return botMsg as T;
+  }
+
+  if (path === "/api/ai/tools") return INITIAL_TOOLS as T;
+  if (path === "/api/ai/news") return state.news.filter((n) => n.is_published) as T;
+
+  if (path === "/api/ai/budget" && method === "GET") {
+    const inc = state.budget.filter((e) => e.entry_type === "income").reduce((a, b) => a + b.amount_uzs, 0);
+    const exp = state.budget.filter((e) => e.entry_type === "expense").reduce((a, b) => a + b.amount_uzs, 0);
+    const res: BudgetSummary = { total_income_uzs: inc, total_expense_uzs: exp, balance_uzs: inc - exp, entries: state.budget };
+    return res as T;
+  }
+
+  if (path === "/api/ai/budget" && method === "POST") {
+    const entry: BudgetEntry = { id: Date.now(), ...body, created_at: new Date().toISOString() };
+    state.budget.unshift(entry);
+    saveState(state);
+    return entry as T;
+  }
+
+  if (path.startsWith("/api/ai/budget/") && method === "DELETE") {
+    const id = Number(path.split("/").pop());
+    state.budget = state.budget.filter((e) => e.id !== id);
+    saveState(state);
+    return { deleted: true } as T;
+  }
+
+  if (path === "/api/admin/stats") {
+    const st: AdminStats = {
+      users_count: 1,
+      products_count: state.products.length,
+      orders_count: state.orders.length,
+      pending_orders_count: state.orders.filter((o) => o.status === "accepted").length,
+      revenue_uzs: state.orders.reduce((a, o) => a + o.total_uzs, 0),
+      articles_count: INITIAL_ARTICLES.length,
+      pending_news_count: state.news.filter((n) => n.verification_status === "pending").length,
+      backups_count: state.backups.length,
+    };
+    return st as T;
+  }
+
+  if (path === "/api/admin/orders") return state.orders as T;
+  if (path.startsWith("/api/admin/orders/") && method === "PATCH") {
+    const id = Number(path.split("/")[4]);
+    const ord = state.orders.find((o) => o.id === id);
+    if (ord) {
+      ord.status = body.status;
+      ord.status_label = body.status;
+      saveState(state);
+    }
+    return ord as T;
+  }
+
+  if (path === "/api/admin/products" && method === "POST") {
+    const prod: Product = {
+      id: Date.now(),
+      category_id: body.category_id,
+      category_name: CATEGORIES.find((c) => c.id === body.category_id)?.name || "Do'kon",
+      title: body.title,
+      slug: `prod-${Date.now()}`,
+      description: body.description,
+      price_uzs: body.price_uzs,
+      discount_percent: 0,
+      stock: 20,
+      image_url: body.image_url,
+      gallery: [body.image_url],
+      target_segments: [],
+      delivery_info: "Toshkent bo'ylab 24 soatda",
+      return_policy: "7 kun ichida qaytarish kafolati",
+      is_featured: true,
+      rating: 5.0,
+      reviews_count: 1,
+      is_favorite: false,
+    };
+    state.products.unshift(prod);
+    saveState(state);
+    return prod as T;
+  }
+
+  if (path === "/api/admin/news") return state.news as T;
+  if (path === "/api/admin/news/collect" && method === "POST") {
+    return { added_pending: 0, skipped: state.news.length } as T;
+  }
+  if (path.startsWith("/api/admin/news/") && method === "PATCH") {
+    const parts = path.split("/");
+    const id = Number(parts[4]);
+    const action = parts[5];
+    const item = state.news.find((n) => n.id === id);
+    if (item) {
+      item.verification_status = action === "approve" ? "approved" : "rejected";
+      item.is_published = action === "approve";
+      saveState(state);
+    }
+    return item as T;
+  }
+
+  if (path === "/api/admin/backups" && method === "GET") return state.backups as T;
+  if (path === "/api/admin/backups" && method === "POST") {
+    const log: BackupLog = {
+      id: Date.now(),
+      filename: `onalar_dokoni_snapshot_${Date.now()}.json.gz`,
+      size_bytes: JSON.stringify(state).length,
+      db_engine: "vercel-local",
+      status: "success",
+      created_at: new Date().toISOString(),
+    };
+    state.backups.unshift(log);
+    saveState(state);
+    return log as T;
+  }
+
+  return {} as T;
+}
