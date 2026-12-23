@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Package,
   Wallet,
@@ -10,10 +10,13 @@ import {
   Trash2,
   Plus,
   Award,
+  Snowflake,
 } from "lucide-react";
 import { BudgetSummary, Order, SegmentOption, UserProfile } from "@/lib/types";
 import { apiRequest, formatUZS } from "@/lib/api";
-import { hapticImpact, hapticNotify } from "@/lib/telegram";
+import { hapticImpact, hapticNotify, hapticSelect } from "@/lib/telegram";
+import { loadSnowflakeWallet, SnowflakeWallet } from "@/lib/snowflakeStore";
+import { SnowflakeShopModal } from "./SnowflakeShopModal";
 
 interface Props {
   user: UserProfile | null;
@@ -48,6 +51,15 @@ export function ProfileTab({
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState("Oziq-ovqat");
   const [amount, setAmount] = useState("");
+  const [wallet, setWallet] = useState<SnowflakeWallet>(() => loadSnowflakeWallet());
+  const [snowOpen, setSnowOpen] = useState(false);
+
+  useEffect(() => {
+    setWallet(loadSnowflakeWallet());
+    const sync = () => setWallet(loadSnowflakeWallet());
+    window.addEventListener("onalar-snowflake-updated", sync);
+    return () => window.removeEventListener("onalar-snowflake-updated", sync);
+  }, []);
 
   if (!user) return null;
 
@@ -107,8 +119,20 @@ export function ProfileTab({
           <div className="text-xs text-[var(--app-muted)]">
             {currentSeg ? `${currentSeg.emoji} ${currentSeg.label}` : "Segment tanlanmagan"}
           </div>
-          <div className="mt-1 inline-flex items-center gap-1 rounded-full soft-surface px-2.5 py-0.5 text-[11px] font-bold text-[var(--app-primary)]">
-            <Award className="w-3.5 h-3.5" /> Bonus: {formatUZS(user.bonus_points)}
+          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+            <span className="inline-flex items-center gap-1 rounded-full soft-surface px-2.5 py-0.5 text-[11px] font-bold text-[var(--app-primary)]">
+              <Award className="w-3.5 h-3.5" /> {formatUZS(user.bonus_points)}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                hapticSelect();
+                setSnowOpen(true);
+              }}
+              className="inline-flex items-center gap-1 rounded-full bg-[var(--app-primary)]/15 px-2.5 py-0.5 text-[11px] font-extrabold text-[var(--app-primary)] active:scale-95 transition"
+            >
+              <Snowflake className="w-3 h-3" /> {wallet.balance} Qor parcha
+            </button>
           </div>
         </div>
         <button
@@ -329,6 +353,13 @@ export function ProfileTab({
           </label>
         ))}
       </section>
+      {snowOpen && (
+        <SnowflakeShopModal
+          wallet={wallet}
+          onWalletChange={setWallet}
+          onClose={() => setSnowOpen(false)}
+        />
+      )}
     </div>
   );
 }

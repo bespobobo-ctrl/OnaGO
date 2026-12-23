@@ -42,6 +42,14 @@ export interface TelegramWebApp {
     notificationOccurred: (type: "error" | "success" | "warning") => void;
     selectionChanged: () => void;
   };
+  LocationManager?: {
+    isInited: boolean;
+    isLocationAvailable: boolean;
+    isAccessGranted: boolean;
+    init: (cb?: () => void) => void;
+    getLocation: (cb: (data: { latitude: number; longitude: number } | null) => void) => void;
+    openSettings: () => void;
+  };
 }
 
 declare global {

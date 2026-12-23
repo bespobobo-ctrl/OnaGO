@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Search,
@@ -22,6 +22,8 @@ import {
   BadgeCheck,
   Sparkles,
   RotateCcw,
+  MapPin,
+  Snowflake,
 } from "lucide-react";
 import { CartSummary, Category, Order, Product, UserProfile } from "@/lib/types";
 import { apiRequest, formatUZS } from "@/lib/api";
@@ -32,6 +34,16 @@ import {
   hapticSelect,
   openExternalUrl,
 } from "@/lib/telegram";
+import {
+  awardSnowflakesForOrder,
+  calculateEarnedSnowflakes,
+  loadSnowflakeWallet,
+  markCouponUsed,
+  SnowflakeCoupon,
+  SnowflakeWallet,
+} from "@/lib/snowflakeStore";
+import { LocationPicker } from "./LocationPicker";
+import { SnowflakeShopModal } from "./SnowflakeShopModal";
 
 interface Props {
   categories: Category[];
@@ -110,6 +122,19 @@ export function ShopTab({
   const [spotlightIndex, setSpotlightIndex] = useState(0);
   const [selectedVariant, setSelectedVariant] = useState<string>("");
   const [cartOpen, setCartOpen] = useState(false);
+  const [mapOpen, setMapOpen] = useState(false);
+  const [pickedCoords, setPickedCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [snowflakeOpen, setSnowflakeOpen] = useState(false);
+  const [wallet, setWallet] = useState<SnowflakeWallet>(() => loadSnowflakeWallet());
+  const [selectedCoupon, setSelectedCoupon] = useState<SnowflakeCoupon | null>(null);
+  const [lastEarnedSnow, setLastEarnedSnow] = useState<number>(0);
+
+  useEffect(() => {
+    setWallet(loadSnowflakeWallet());
+    const onSync = () => setWallet(loadSnowflakeWallet());
+    window.addEventListener("onalar-snowflake-updated", onSync);
+    return () => window.removeEventListener("onalar-snowflake-updated", onSync);
+  }, []);
 
   // Checkout state
   const [customerName, setCustomerName] = useState(user?.first_name || "");
@@ -229,14 +254,15 @@ export function ShopTab({
     openExternalUrl(url);
   };
 
-  // Live Checkout Breakdown Calculation (mirrors backend exactly)
+  // Live Checkout Breakdown Calculation (mirrors backend + Qor Parcha coupon)
   const promoDiscount =
     promoCode.trim().toUpperCase() === "ONA10" ? Math.floor(cart.subtotal_uzs * 0.1) : 0;
+  const couponDiscount = selectedCoupon ? Math.min(selectedCoupon.discountUzs, cart.subtotal_uzs) : 0;
   const bonusDiscount =
     useBonus && user && user.bonus_points > 0
       ? Math.min(user.bonus_points, Math.floor(cart.subtotal_uzs * 0.2))
       : 0;
-  const totalDiscount = promoDiscount + bonusDiscount;
+  const totalDiscount = promoDiscount + couponDiscount + bonusDiscount;
   const liveDeliveryFee =
     deliveryZone === "pickup"
       ? 0
@@ -247,28 +273,61 @@ export function ShopTab({
       : 20000;
   const liveGrandTotal = Math.max(0, cart.subtotal_uzs - totalDiscount + liveDeliveryFee);
   const remainingForFree = Math.max(0, cart.free_delivery_threshold_uzs - cart.subtotal_uzs);
+  const projectedSnowflakes = calculateEarnedSnowflakes(cart.items_count);
 
   const handleCheckout = async (e: React.FormEvent) => {
     e.preventDefault();
     setOrderError("");
+    if (!customerName.trim() || customerName.trim().length < 2) {
+      setOrderError("Iltimos, ismingizni kiriting.");
+      hapticNotify("error");
+      return;
+    }
+    if (!customerPhone.trim() || customerPhone.trim().length < 9) {
+      setOrderError("Iltimos, to‘g‘ri telefon raqamini kiriting.");
+      hapticNotify("error");
+      return;
+    }
+    if (deliveryZone !== "pickup" && (!deliveryAddress.trim() || deliveryAddress.trim().length < 5)) {
+      setOrderError("Iltimos, manzilni kiriting yoki xaritadan aniq nuqtani belgilang.");
+      hapticNotify("error");
+      return;
+    }
+
     setSubmitting(true);
     try {
+      const itemsCountBefore = cart.items_count;
       const idempotencyKey = `ord-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       const order = await apiRequest<Order>("/api/shop/orders", {
         method: "POST",
         idempotencyKey,
         body: JSON.stringify({
-          customer_name: customerName || user?.first_name || "Mijoz",
-          customer_phone: customerPhone,
+          customer_name: customerName.trim(),
+          customer_phone: customerPhone.trim(),
           delivery_zone: deliveryZone,
           delivery_address:
-            deliveryZone === "pickup" ? "Do'kondan olib ketish (Toshkent)" : deliveryAddress,
+            deliveryZone === "pickup" ? "Do'kondan olib ketish (Toshkent)" : deliveryAddress.trim(),
           payment_method: paymentMethod,
           promo_code: promoCode || null,
           use_bonus: useBonus,
-          note: selectedVariant ? `Variant: ${selectedVariant}` : null,
+          note: [
+            selectedVariant ? `Variant: ${selectedVariant}` : null,
+            selectedCoupon ? `Qor kuponi: ${selectedCoupon.code} (-${selectedCoupon.discountUzs} so'm)` : null,
+          ]
+            .filter(Boolean)
+            .join(" | ") || null,
         }),
       });
+      if (selectedCoupon) {
+        markCouponUsed(selectedCoupon.id);
+        setSelectedCoupon(null);
+      }
+      const { earned, wallet: updatedWallet } = awardSnowflakesForOrder(
+        order.order_number,
+        Math.max(1, itemsCountBefore)
+      );
+      setWallet(updatedWallet);
+      setLastEarnedSnow(earned);
       hapticNotify("success");
       setCreatedOrder(order);
       onOrderCreated(order);
@@ -295,7 +354,19 @@ export function ShopTab({
             {products.length} ta tekshirilgan ona-bola mahsuloti
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => {
+              hapticSelect();
+              setSnowflakeOpen(true);
+            }}
+            className="inline-flex items-center gap-1 rounded-full card-surface px-2.5 py-2 text-xs font-extrabold text-[var(--app-primary)] active:scale-95 transition"
+          >
+            <Snowflake className="w-3.5 h-3.5" />
+            <span>{wallet.balance}</span>
+          </button>
+
           <button
             type="button"
             onClick={() => {
@@ -1199,6 +1270,11 @@ export function ShopTab({
                   <br />
                   Jami summa: <strong>{formatUZS(createdOrder.total_uzs)}</strong>
                 </p>
+                {lastEarnedSnow > 0 && (
+                  <div className="inline-flex items-center gap-1.5 rounded-full bg-[var(--app-primary)]/15 px-4 py-2 text-xs font-extrabold text-[var(--app-primary)]">
+                    <Snowflake className="w-4 h-4" /> +{lastEarnedSnow} Qor parcha qo‘shildi!
+                  </div>
+                )}
                 <p className="text-xs text-[var(--app-muted)]">
                   Operatorimiz tez orada bog‘lanadi. Holatni Profil bo‘limidan kuzatishingiz mumkin.
                 </p>
@@ -1215,7 +1291,7 @@ export function ShopTab({
                 Savatchangiz hozircha bo‘sh 🛍️
               </div>
             ) : (
-              <form onSubmit={handleCheckout} className="space-y-4">
+              <form noValidate onSubmit={handleCheckout} className="space-y-4">
                 {remainingForFree > 0 ? (
                   <div className="rounded-2xl soft-surface px-3.5 py-2.5 text-[11px] text-[var(--app-primary)] font-bold">
                     Toshkent bo‘ylab bepul yetkazish uchun yana {formatUZS(remainingForFree)} qo‘shing
@@ -1308,13 +1384,27 @@ export function ShopTab({
                   </div>
 
                   {deliveryZone !== "pickup" && (
-                    <input
-                      required
-                      value={deliveryAddress}
-                      onChange={(e) => setDeliveryAddress(e.target.value)}
-                      placeholder="Aniq yetkazib berish manzili"
-                      className="w-full rounded-2xl soft-surface px-3.5 py-2.5 text-xs outline-none"
-                    />
+                    <div className="space-y-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          hapticImpact("light");
+                          setMapOpen(true);
+                        }}
+                        className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-[var(--app-primary)]/15 py-2.5 px-3.5 text-xs font-extrabold text-[var(--app-primary)] active:scale-[0.98] transition"
+                      >
+                        <MapPin className="w-4 h-4" />
+                        {pickedCoords
+                          ? "📍 Nuqta belgilandi (xaritada o‘zgartirish)"
+                          : "Xaritadan aniq nuqtani belgilash / GPS"}
+                      </button>
+                      <input
+                        value={deliveryAddress}
+                        onChange={(e) => setDeliveryAddress(e.target.value)}
+                        placeholder="Aniq yetkazib berish manzili (yoki xaritadan tanlang)"
+                        className="w-full rounded-2xl soft-surface px-3.5 py-2.5 text-xs outline-none"
+                      />
+                    </div>
                   )}
 
                   {/* Custom Glass Payment Tiles */}
@@ -1369,6 +1459,39 @@ export function ShopTab({
                     </button>
                   </div>
 
+                  {/* Active Qor Parcha Discount Coupons */}
+                  {wallet.coupons.filter((c) => !c.used).length > 0 && (
+                    <div className="space-y-1.5">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--app-muted)]">
+                        ❄️ Qor parcha chegirma kuponlaringiz
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {wallet.coupons
+                          .filter((c) => !c.used)
+                          .map((cpn) => {
+                            const active = selectedCoupon?.id === cpn.id;
+                            return (
+                              <button
+                                key={cpn.id}
+                                type="button"
+                                onClick={() => {
+                                  hapticSelect();
+                                  setSelectedCoupon(active ? null : cpn);
+                                }}
+                                className={`rounded-full px-3 py-1.5 text-[11px] font-extrabold transition ${
+                                  active
+                                    ? "bg-[var(--app-primary)] text-white"
+                                    : "soft-surface text-[var(--app-primary)]"
+                                }`}
+                              >
+                                ❄️ {cpn.title}
+                              </button>
+                            );
+                          })}
+                      </div>
+                    </div>
+                  )}
+
                   {user && user.bonus_points > 0 && (
                     <label className="flex items-center justify-between rounded-2xl soft-surface px-3.5 py-2.5 text-xs font-bold cursor-pointer">
                       <span>Bonus ballarni ishlatish ({formatUZS(user.bonus_points)})</span>
@@ -1394,6 +1517,12 @@ export function ShopTab({
                       <span>-{formatUZS(promoDiscount)}</span>
                     </div>
                   )}
+                  {couponDiscount > 0 && (
+                    <div className="flex justify-between text-[var(--app-sage)] font-bold">
+                      <span>❄️ Qor parcha kuponi</span>
+                      <span>-{formatUZS(couponDiscount)}</span>
+                    </div>
+                  )}
                   {bonusDiscount > 0 && (
                     <div className="flex justify-between text-[var(--app-sage)] font-bold">
                       <span>Bonus chegirma</span>
@@ -1403,6 +1532,10 @@ export function ShopTab({
                   <div className="flex justify-between text-[var(--app-muted)]">
                     <span>Yetkazib berish</span>
                     <span>{liveDeliveryFee === 0 ? "Bepul" : formatUZS(liveDeliveryFee)}</span>
+                  </div>
+                  <div className="flex justify-between text-[var(--app-primary)] font-bold">
+                    <span>Sovg‘a (Qor parcha)</span>
+                    <span>+{projectedSnowflakes} ❄️</span>
                   </div>
                   <div className="flex justify-between pt-2 border-t border-[var(--app-border-subtle)] text-sm font-extrabold">
                     <span>Yakuniy to‘lov:</span>
@@ -1429,6 +1562,28 @@ export function ShopTab({
             )}
           </div>
         </div>
+      )}
+      {/* INTERACTIVE DRAGGABLE MAP & GPS LOCATION PICKER */}
+      {mapOpen && (
+        <LocationPicker
+          initialLat={pickedCoords?.lat}
+          initialLng={pickedCoords?.lng}
+          onConfirm={({ address, lat, lng }) => {
+            setDeliveryAddress(address);
+            setPickedCoords({ lat, lng });
+            setMapOpen(false);
+          }}
+          onClose={() => setMapOpen(false)}
+        />
+      )}
+
+      {/* QOR PARCHA REWARDS & DISCOUNT EXCHANGE MODAL */}
+      {snowflakeOpen && (
+        <SnowflakeShopModal
+          wallet={wallet}
+          onWalletChange={setWallet}
+          onClose={() => setSnowflakeOpen(false)}
+        />
       )}
     </div>
   );
