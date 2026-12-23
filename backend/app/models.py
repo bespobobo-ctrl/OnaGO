@@ -43,6 +43,8 @@ class User(Base):
     bonus_points: Mapped[int] = mapped_column(Integer, default=15000)
     snowflake_balance: Mapped[int] = mapped_column(Integer, default=35)
     snowflake_lifetime: Mapped[int] = mapped_column(Integer, default=35)
+    visits_count: Mapped[int] = mapped_column(Integer, default=1)
+    last_active_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     cart_items: Mapped[list["CartItem"]] = relationship(back_populates="user", cascade="all, delete-orphan")

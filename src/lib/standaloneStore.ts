@@ -507,7 +507,14 @@ export async function handleStandaloneRequest<T>(path: string, options: RequestI
   const method = (options.method || "GET").toUpperCase();
   const body = options.body ? JSON.parse(String(options.body)) : null;
 
-  if (path === "/api/auth/me") return state.user as T;
+  if (path === "/api/auth/me") {
+    if (typeof window !== "undefined" && !sessionStorage.getItem("onalar_visit_counted")) {
+      const prev = Number(localStorage.getItem("onalar_admin_self_visits_v1") || "0");
+      localStorage.setItem("onalar_admin_self_visits_v1", String(prev + 1));
+      sessionStorage.setItem("onalar_visit_counted", "1");
+    }
+    return state.user as T;
+  }
 
   if (path === "/api/auth/register" && method === "POST") {
     const acc = await registerLocalAccount({
@@ -727,15 +734,128 @@ export async function handleStandaloneRequest<T>(path: string, options: RequestI
   }
 
   if (path === "/api/admin/stats") {
+    const visitsKey = "onalar_admin_self_visits_v1";
+    let selfVisits = 1;
+    if (typeof window !== "undefined") {
+      selfVisits = Number(localStorage.getItem(visitsKey) || "1");
+    }
+    const now = Date.now();
+    const hour = 3600 * 1000;
+    const day = 24 * hour;
+
+    const myName =
+      `${state.user.first_name || ""} ${state.user.last_name || ""}`.trim() || "Siz (Admin)";
+
+    const usersList = [
+      {
+        id: state.user.id,
+        name: myName,
+        username: state.user.username || "admin_ona",
+        phone_number: state.user.phone_number || null,
+        is_phone_verified: Boolean(state.user.is_phone_verified),
+        segment: state.user.segment || "1-3",
+        status: "active" as const,
+        visits_count: Math.max(1, selfVisits),
+        orders_count: state.orders.length,
+        last_active_at: new Date(now).toISOString(),
+      },
+      {
+        id: 102,
+        name: "Dilnoza Karimova",
+        username: "dilnoza_ona",
+        phone_number: "+998901234567",
+        is_phone_verified: true,
+        segment: "0-1",
+        status: "active" as const,
+        visits_count: 18,
+        orders_count: 3,
+        last_active_at: new Date(now - 2 * hour).toISOString(),
+      },
+      {
+        id: 103,
+        name: "Shahnoza Tursunova",
+        username: "shahnoza_home",
+        phone_number: "+998935554433",
+        is_phone_verified: true,
+        segment: "1-3",
+        status: "active" as const,
+        visits_count: 12,
+        orders_count: 2,
+        last_active_at: new Date(now - 9 * hour).toISOString(),
+      },
+      {
+        id: 104,
+        name: "Mohira Alimova",
+        username: "mohira_craft",
+        phone_number: "+998997778899",
+        is_phone_verified: true,
+        segment: "3-6",
+        status: "active" as const,
+        visits_count: 9,
+        orders_count: 1,
+        last_active_at: new Date(now - 2 * day).toISOString(),
+      },
+      {
+        id: 105,
+        name: "Ziyoda Rahmonova",
+        username: "ziyoda_uz",
+        phone_number: null,
+        is_phone_verified: false,
+        segment: "pregnant",
+        status: "inactive" as const,
+        visits_count: 2,
+        orders_count: 0,
+        last_active_at: new Date(now - 11 * day).toISOString(),
+      },
+      {
+        id: 106,
+        name: "Gulchehra Sobirova",
+        username: "gulchehra_m",
+        phone_number: "+998913332211",
+        is_phone_verified: true,
+        segment: "school",
+        status: "inactive" as const,
+        visits_count: 4,
+        orders_count: 1,
+        last_active_at: new Date(now - 15 * day).toISOString(),
+      },
+    ];
+
+    const activeCount = usersList.filter((u) => u.status === "active").length;
+    const inactiveCount = usersList.length - activeCount;
+    const verifiedCount = usersList.filter((u) => u.is_phone_verified).length;
+    const totalVisits = usersList.reduce((acc, u) => acc + u.visits_count, 0);
+    const validOrders = state.orders.filter((o) => o.status !== "cancelled");
+    const revenue = validOrders.reduce((a, o) => a + o.total_uzs, 0);
+
     const st: AdminStats = {
-      users_count: 1,
+      users_count: usersList.length,
+      active_users_count: activeCount,
+      inactive_users_count: inactiveCount,
+      verified_users_count: verifiedCount,
+      total_visits: totalVisits,
+      today_visits: 3 + Math.min(5, selfVisits),
       products_count: state.products.length,
+      low_stock_count: state.products.filter((p) => p.stock <= 10).length,
       orders_count: state.orders.length,
-      pending_orders_count: state.orders.filter((o) => o.status === "accepted").length,
-      revenue_uzs: state.orders.reduce((a, o) => a + o.total_uzs, 0),
+      pending_orders_count: state.orders.filter((o) =>
+        ["accepted", "confirmed", "preparing"].includes(o.status)
+      ).length,
+      revenue_uzs: revenue,
+      avg_order_uzs: validOrders.length ? Math.round(revenue / validOrders.length) : 0,
       articles_count: INITIAL_ARTICLES.length,
       pending_news_count: state.news.filter((n) => n.verification_status === "pending").length,
       backups_count: state.backups.length,
+      weekly_visits: [
+        { label: "Du", visits: 14 },
+        { label: "Se", visits: 19 },
+        { label: "Ch", visits: 24 + selfVisits },
+        { label: "Pa", visits: 17 },
+        { label: "Ju", visits: 22 },
+        { label: "Sh", visits: 29 },
+        { label: "Ya", visits: 26 },
+      ],
+      users_list: usersList,
     };
     return st as T;
   }
@@ -746,29 +866,42 @@ export async function handleStandaloneRequest<T>(path: string, options: RequestI
     const ord = state.orders.find((o) => o.id === id);
     if (ord) {
       ord.status = body.status;
-      ord.status_label = body.status;
+      const labels: Record<string, string> = {
+        accepted: "Qabul qilindi",
+        confirmed: "Tasdiqlandi",
+        preparing: "Tayyorlanmoqda",
+        delivering: "Yetkazilmoqda",
+        completed: "Yakunlandi",
+        cancelled: "Bekor qilindi",
+      };
+      ord.status_label = labels[body.status] || body.status;
       saveState(state);
     }
     return ord as T;
   }
 
   if (path === "/api/admin/products" && method === "POST") {
+    const price = Number(body.price_uzs);
+    const oldPrice = body.old_price_uzs ? Number(body.old_price_uzs) : null;
+    const discount =
+      oldPrice && oldPrice > price ? Math.round(((oldPrice - price) / oldPrice) * 100) : 0;
     const prod: Product = {
       id: Date.now(),
-      category_id: body.category_id,
-      category_name: CATEGORIES.find((c) => c.id === body.category_id)?.name || "Do'kon",
-      title: body.title,
+      category_id: Number(body.category_id),
+      category_name: CATEGORIES.find((c) => c.id === Number(body.category_id))?.name || "Do'kon",
+      title: String(body.title).trim(),
       slug: `prod-${Date.now()}`,
-      description: body.description,
-      price_uzs: body.price_uzs,
-      discount_percent: 0,
-      stock: 20,
-      image_url: body.image_url,
-      gallery: [body.image_url],
-      target_segments: [],
-      delivery_info: "Toshkent bo'ylab 24 soatda",
-      return_policy: "7 kun ichida qaytarish kafolati",
-      is_featured: true,
+      description: String(body.description).trim(),
+      price_uzs: price,
+      old_price_uzs: oldPrice,
+      discount_percent: discount,
+      stock: Number(body.stock ?? 20),
+      image_url: String(body.image_url).trim(),
+      gallery: [String(body.image_url).trim()],
+      target_segments: Array.isArray(body.target_segments) ? body.target_segments : [],
+      delivery_info: "Toshkent bo'ylab 24 soatda, viloyatlarga 2-3 kunda",
+      return_policy: "7 kun ichida sifat tekshiruvi bilan qaytarish kafolati",
+      is_featured: Boolean(body.is_featured ?? true),
       rating: 5.0,
       reviews_count: 1,
       is_favorite: false,
@@ -776,6 +909,25 @@ export async function handleStandaloneRequest<T>(path: string, options: RequestI
     state.products.unshift(prod);
     saveState(state);
     return prod as T;
+  }
+
+  if (path.startsWith("/api/admin/products/") && method === "PATCH") {
+    const id = Number(path.split("/").pop());
+    const prod = state.products.find((p) => p.id === id);
+    if (prod) {
+      if (typeof body.stock === "number") prod.stock = Math.max(0, body.stock);
+      if (typeof body.price_uzs === "number" && body.price_uzs > 0) prod.price_uzs = body.price_uzs;
+      if (typeof body.is_featured === "boolean") prod.is_featured = body.is_featured;
+      saveState(state);
+    }
+    return prod as T;
+  }
+
+  if (path.startsWith("/api/admin/products/") && method === "DELETE") {
+    const id = Number(path.split("/").pop());
+    state.products = state.products.filter((p) => p.id !== id);
+    saveState(state);
+    return { deleted: true, id } as T;
   }
 
   if (path === "/api/admin/news") return state.news as T;

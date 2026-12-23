@@ -1,3 +1,4 @@
+from datetime import datetime, timedelta, timezone
 import json
 import re
 
@@ -6,7 +7,15 @@ from sqlalchemy.orm import Session
 
 from ..database import get_db
 from ..models import AINews, Article, BackupLog, Order, Product, User
-from ..schemas import AINewsOut, BackupLogOut, OrderOut, OrderStatusUpdate, ProductCreate, ProductOut
+from ..schemas import (
+    AINewsOut,
+    BackupLogOut,
+    OrderOut,
+    OrderStatusUpdate,
+    ProductCreate,
+    ProductOut,
+    ProductUpdate,
+)
 from ..security import require_admin
 from ..services.backup_service import create_database_backup
 from ..services.news_engine import collect_fresh_ai_news
@@ -18,17 +27,99 @@ router = APIRouter(prefix="/api/admin", tags=["Admin Panel & Backups"])
 
 @router.get("/stats")
 def get_admin_stats(_: User = Depends(require_admin), db: Session = Depends(get_db)):
+    now = datetime.now(timezone.utc)
+    active_cutoff = now - timedelta(days=7)
+    today_cutoff = now - timedelta(hours=24)
+
+    users = db.query(User).order_by(User.last_active_at.desc()).all()
     orders = db.query(Order).all()
-    revenue = sum(o.total_uzs for o in orders if o.status != "cancelled")
+    products = db.query(Product).filter(Product.is_active.is_(True)).all()
+
+    orders_by_user: dict[int, int] = {}
+    for o in orders:
+        orders_by_user[o.user_id] = orders_by_user.get(o.user_id, 0) + 1
+
+    active_users = 0
+    today_visits = 0
+    total_visits = 0
+    verified_users = 0
+    users_list = []
+
+    for u in users:
+        last = u.last_active_at or u.created_at or now
+        last_aware = last if last.tzinfo else last.replace(tzinfo=timezone.utc)
+        is_active = last_aware >= active_cutoff
+        if is_active:
+            active_users += 1
+        if last_aware >= today_cutoff:
+            today_visits += 1
+        v_count = max(1, int(u.visits_count or 1))
+        total_visits += v_count
+        if u.is_phone_verified:
+            verified_users += 1
+        users_list.append(
+            {
+                "id": u.id,
+                "name": f"{u.first_name or ''} {u.last_name or ''}".strip() or "Aziz ona",
+                "username": u.username,
+                "phone_number": u.phone_number,
+                "is_phone_verified": bool(u.is_phone_verified),
+                "segment": u.segment,
+                "status": "active" if is_active else "inactive",
+                "visits_count": v_count,
+                "orders_count": orders_by_user.get(u.id, 0),
+                "last_active_at": last_aware.isoformat(),
+            }
+        )
+
+    inactive_users = max(0, len(users) - active_users)
+    valid_orders = [o for o in orders if o.status != "cancelled"]
+    revenue = sum(o.total_uzs for o in valid_orders)
+    avg_order = int(revenue / len(valid_orders)) if valid_orders else 0
+    low_stock_count = sum(1 for p in products if p.stock <= 10)
+
+    day_labels = ["Du", "Se", "Ch", "Pa", "Ju", "Sh", "Ya"]
+    weekly_visits = []
+    for i in range(6, -1, -1):
+        day_dt = now - timedelta(days=i)
+        day_start = day_dt.replace(hour=0, minute=0, second=0, microsecond=0)
+        day_end = day_start + timedelta(days=1)
+        day_vis = sum(
+            1
+            for u in users
+            if (
+                (u.last_active_at or u.created_at or now).replace(tzinfo=timezone.utc)
+                if (u.last_active_at or u.created_at or now).tzinfo is None
+                else (u.last_active_at or u.created_at or now)
+            )
+            >= day_start
+            and (
+                (u.last_active_at or u.created_at or now).replace(tzinfo=timezone.utc)
+                if (u.last_active_at or u.created_at or now).tzinfo is None
+                else (u.last_active_at or u.created_at or now)
+            )
+            < day_end
+        )
+        weekly_visits.append({"label": day_labels[day_dt.weekday()], "visits": day_vis})
+
     return {
-        "users_count": db.query(User).count(),
-        "products_count": db.query(Product).filter(Product.is_active.is_(True)).count(),
+        "users_count": len(users),
+        "active_users_count": active_users,
+        "inactive_users_count": inactive_users,
+        "verified_users_count": verified_users,
+        "total_visits": total_visits,
+        "today_visits": today_visits,
+        "products_count": len(products),
+        "low_stock_count": low_stock_count,
         "orders_count": len(orders),
         "pending_orders_count": sum(1 for o in orders if o.status in ("accepted", "confirmed", "preparing")),
         "revenue_uzs": revenue,
+        "avg_order_uzs": avg_order,
         "articles_count": db.query(Article).count(),
         "pending_news_count": db.query(AINews).filter(AINews.verification_status == "pending").count(),
         "backups_count": db.query(BackupLog).count(),
+        "weekly_visits": weekly_visits,
+        "users_list": users_list[:50],
     }
 
 
@@ -85,6 +176,45 @@ def create_product(
     db.commit()
     db.refresh(product)
     return serialize_product(product, set())
+
+
+@router.patch("/products/{product_id}", response_model=ProductOut)
+def update_product(
+    product_id: int,
+    payload: ProductUpdate,
+    _: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    product = db.query(Product).filter(Product.id == product_id).first()
+    if not product:
+        raise HTTPException(status_code=404, detail="Mahsulot topilmadi")
+    if payload.price_uzs is not None:
+        product.price_uzs = payload.price_uzs
+    if payload.old_price_uzs is not None:
+        product.old_price_uzs = payload.old_price_uzs if payload.old_price_uzs > 0 else None
+    if payload.stock is not None:
+        product.stock = payload.stock
+    if payload.is_featured is not None:
+        product.is_featured = payload.is_featured
+    if payload.is_active is not None:
+        product.is_active = payload.is_active
+    db.commit()
+    db.refresh(product)
+    return serialize_product(product, set())
+
+
+@router.delete("/products/{product_id}")
+def delete_product(
+    product_id: int,
+    _: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    product = db.query(Product).filter(Product.id == product_id).first()
+    if not product:
+        raise HTTPException(status_code=404, detail="Mahsulot topilmadi")
+    product.is_active = False
+    db.commit()
+    return {"deleted": True, "id": product_id}
 
 
 @router.get("/news", response_model=list[AINewsOut])

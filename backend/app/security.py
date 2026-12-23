@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 import hashlib
 import hmac
 import json
@@ -159,6 +160,12 @@ def get_current_user(
                 changed = True
         if is_admin and not user.is_admin:
             user.is_admin = True
+            changed = True
+        now = datetime.now(timezone.utc)
+        last = user.last_active_at
+        if last is None or (now - (last if last.tzinfo else last.replace(tzinfo=timezone.utc))).total_seconds() > 300:
+            user.visits_count = (user.visits_count or 0) + 1
+            user.last_active_at = now
             changed = True
         if changed:
             db.commit()

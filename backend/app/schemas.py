@@ -95,13 +95,21 @@ class ProductOut(BaseModel):
 class ProductCreate(BaseModel):
     category_id: int
     title: str = Field(..., min_length=3, max_length=200)
-    description: str = Field(..., min_length=10)
+    description: str = Field(..., min_length=5)
     price_uzs: int = Field(..., gt=0)
     old_price_uzs: int | None = None
     stock: int = Field(default=15, ge=0)
     image_url: str
     target_segments: list[str] = []
     is_featured: bool = False
+
+
+class ProductUpdate(BaseModel):
+    price_uzs: int | None = Field(default=None, gt=0)
+    old_price_uzs: int | None = None
+    stock: int | None = Field(default=None, ge=0)
+    is_featured: bool | None = None
+    is_active: bool | None = None
 
 
 class CartUpdateIn(BaseModel):
