@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { motion, AnimatePresence } from "framer-motion";
 import {
   Package,
   Wallet,
@@ -11,11 +12,17 @@ import {
   Plus,
   Award,
   Snowflake,
+  ChevronDown,
+  ChevronUp,
+  MessageCircleHeart,
+  Sparkles,
+  PieChart,
+  Settings,
 } from "lucide-react";
 import { BudgetSummary, Order, SegmentOption, UserProfile } from "@/lib/types";
 import { apiRequest, formatUZS } from "@/lib/api";
-import { hapticImpact, hapticNotify, hapticSelect } from "@/lib/telegram";
-import { loadSnowflakeWallet, SnowflakeWallet } from "@/lib/snowflakeStore";
+import { hapticImpact, hapticNotify, hapticSelect, openExternalUrl } from "@/lib/telegram";
+import { getVipTier, loadSnowflakeWallet, SnowflakeWallet } from "@/lib/snowflakeStore";
 import { SnowflakeShopModal } from "./SnowflakeShopModal";
 
 interface Props {
@@ -37,6 +44,41 @@ const ORDER_STEPS = [
   { key: "completed", label: "Yakunlandi" },
 ];
 
+const EXPENSE_CATEGORIES = [
+  "Oziq-ovqat",
+  "Farzand",
+  "Kiyim",
+  "Salomatlik",
+  "Uy-ro‘zg‘or",
+  "Boshqa",
+];
+
+const INCOME_CATEGORIES = ["Oylik / Oilaviy", "Uyda daromad", "Sovg‘a / Bonus", "Boshqa"];
+
+function getCleanName(firstName?: string | null, lastName?: string | null): string {
+  const raw = `${firstName || ""} ${lastName || ""}`.trim();
+  const letters = raw.match(/[a-zA-Z\u0400-\u04FF]/g);
+  if (!letters || letters.length < 2) return "Aziz ona";
+  return raw;
+}
+
+function getSavedPsychLabel(): string | null {
+  if (typeof window === "undefined") return null;
+  const raw = localStorage.getItem("onalar_psych_profile_v1");
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as { segments?: string[]; energy?: string[]; goal?: string[] };
+    if (parsed.segments?.includes("adult-child")) return "Dono va yangi bosqichdagi ona (18+)";
+    if (parsed.energy?.includes("tired") || parsed.energy?.includes("drained")) {
+      return "G‘amxo‘r, lekin o‘zini unutayotgan ona";
+    }
+    if (parsed.goal?.includes("income")) return "Rivojlanishga intilayotgan zamonaviy ona";
+    return "Muvozanat va ongli tarbiya yo‘lidagi ona";
+  } catch {
+    return null;
+  }
+}
+
 export function ProfileTab({
   user,
   segments,
@@ -47,23 +89,51 @@ export function ProfileTab({
   onBudgetUpdated,
   onOpenAdmin,
 }: Props) {
+  const [subTab, setSubTab] = useState<"orders" | "budget" | "settings">("orders");
+  const [expandedOrderId, setExpandedOrderId] = useState<number | null>(null);
+
   const [entryType, setEntryType] = useState<"expense" | "income">("expense");
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState("Oziq-ovqat");
   const [amount, setAmount] = useState("");
+  const [budgetError, setBudgetError] = useState("");
+
   const [wallet, setWallet] = useState<SnowflakeWallet>(() => loadSnowflakeWallet());
   const [snowOpen, setSnowOpen] = useState(false);
+  const [psychLabel, setPsychLabel] = useState<string | null>(null);
 
   useEffect(() => {
     setWallet(loadSnowflakeWallet());
+    setPsychLabel(getSavedPsychLabel());
     const sync = () => setWallet(loadSnowflakeWallet());
     window.addEventListener("onalar-snowflake-updated", sync);
     return () => window.removeEventListener("onalar-snowflake-updated", sync);
   }, []);
 
+  const expenseBreakdown = useMemo(() => {
+    if (!budget) return [];
+    const map = new Map<string, number>();
+    for (const e of budget.entries) {
+      if (e.entry_type !== "expense") continue;
+      map.set(e.category, (map.get(e.category) || 0) + e.amount_uzs);
+    }
+    const total = Array.from(map.values()).reduce((a, b) => a + b, 0) || 1;
+    return Array.from(map.entries())
+      .map(([cat, sum]) => ({
+        category: cat,
+        sum,
+        percent: Math.round((sum / total) * 100),
+      }))
+      .sort((a, b) => b.sum - a.sum);
+  }, [budget]);
+
   if (!user) return null;
 
+  const displayName = getCleanName(user.first_name, user.last_name);
   const currentSeg = segments.find((s) => s.id === user.segment);
+  const vip = getVipTier(wallet.lifetimeEarned);
+  const totalOrdersCount = orders.length + wallet.rewardOrders.length;
+  const botUsername = process.env.NEXT_PUBLIC_BOT_USERNAME || "OnaGo_bot";
 
   const toggleNotify = async (
     field: "notify_daily_tip" | "notify_discounts" | "notify_news" | "notify_orders"
@@ -83,8 +153,18 @@ export function ProfileTab({
 
   const addBudget = async (e: React.FormEvent) => {
     e.preventDefault();
+    setBudgetError("");
     const num = parseInt(amount, 10);
-    if (!title.trim() || !num || num <= 0) return;
+    if (!title.trim()) {
+      setBudgetError("Iltimos, yozuv nomini kiriting.");
+      hapticNotify("error");
+      return;
+    }
+    if (!num || num <= 0) {
+      setBudgetError("Iltimos, to‘g‘ri summani kiriting.");
+      hapticNotify("error");
+      return;
+    }
     await apiRequest("/api/ai/budget", {
       method: "POST",
       body: JSON.stringify({
@@ -101,277 +181,545 @@ export function ProfileTab({
   };
 
   const removeBudget = async (id: number) => {
+    hapticImpact("light");
     await apiRequest(`/api/ai/budget/${id}`, { method: "DELETE" });
     await onBudgetUpdated();
   };
 
-  return (
-    <div className="space-y-5 px-4 pb-6 pt-3">
-      {/* Profile Header */}
-      <section className="card-surface rounded-[28px] p-4 flex items-center gap-3.5">
-        <div className="flex h-14 w-14 items-center justify-center rounded-full blossom-hero text-xl font-extrabold text-white">
-          {user.first_name.charAt(0).toUpperCase()}
-        </div>
-        <div className="flex-1 min-w-0">
-          <h1 className="text-base font-extrabold truncate">
-            {user.first_name} {user.last_name || ""}
-          </h1>
-          <div className="text-xs text-[var(--app-muted)]">
-            {currentSeg ? `${currentSeg.emoji} ${currentSeg.label}` : "Segment tanlanmagan"}
-          </div>
-          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-            <span className="inline-flex items-center gap-1 rounded-full soft-surface px-2.5 py-0.5 text-[11px] font-bold text-[var(--app-primary)]">
-              <Award className="w-3.5 h-3.5" /> {formatUZS(user.bonus_points)}
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                hapticSelect();
-                setSnowOpen(true);
-              }}
-              className="inline-flex items-center gap-1 rounded-full bg-[var(--app-primary)]/15 px-2.5 py-0.5 text-[11px] font-extrabold text-[var(--app-primary)] active:scale-95 transition"
-            >
-              <Snowflake className="w-3 h-3" /> {wallet.balance} Qor parcha
-            </button>
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={onChangeSegment}
-          className="rounded-xl soft-surface p-2.5 text-[var(--app-primary)]"
-          title="Segmentni o'zgartirish"
-        >
-          <SlidersHorizontal className="w-4 h-4" />
-        </button>
-      </section>
+  const activeCategoryList = entryType === "expense" ? EXPENSE_CATEGORIES : INCOME_CATEGORIES;
 
-      {/* Admin Panel Shortcut */}
-      {user.is_admin && (
-        <button
-          type="button"
-          onClick={onOpenAdmin}
-          className="w-full flex items-center justify-between rounded-[26px] bg-[#1f161a] p-4 text-white shadow-xl"
-        >
-          <div className="flex items-center gap-3">
-            <Shield className="w-5 h-5 text-rose-300" />
-            <div className="text-left">
-              <div className="text-sm font-extrabold">Admin Panel & Backup</div>
-              <div className="text-[11px] text-white/75">
-                Buyurtmalar, mahsulotlar, AI yangiliklar va zaxira nusxalar
-              </div>
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      className="space-y-4 px-4 pb-8 pt-3"
+    >
+      {/* PREMIUM PROFILE HERO CARD */}
+      <section className="relative overflow-hidden rounded-[30px] blossom-hero specular-rim p-5 text-white space-y-4">
+        <div className="pointer-events-none absolute -right-10 -top-10 h-36 w-36 rounded-full bg-white/20 blur-2xl" />
+
+        <div className="relative flex items-center gap-3.5">
+          {user.photo_url ? (
+            <img
+              src={user.photo_url}
+              alt={displayName}
+              className="h-14 w-14 shrink-0 rounded-full object-cover ring-2 ring-white/80 shadow-md"
+            />
+          ) : (
+            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-white/22 text-xl font-extrabold text-white ring-2 ring-white/60 backdrop-blur-md">
+              {displayName.charAt(0).toUpperCase()}
+            </div>
+          )}
+
+          <div className="flex-1 min-w-0">
+            <div className="inline-flex items-center gap-1 rounded-full bg-white/20 px-2.5 py-0.5 text-[10px] font-extrabold backdrop-blur-md">
+              <span>{vip.badge}</span>
+              <span>{vip.name}</span>
+              <span className="opacity-80">• {vip.multiplier}×</span>
+            </div>
+            <h1 className="mt-1 text-lg font-extrabold tracking-tight truncate">{displayName}</h1>
+            <div className="text-[11px] text-white/85 truncate">
+              {currentSeg ? `${currentSeg.emoji} ${currentSeg.label}` : "Onalik bosqichi tanlanmagan"}
             </div>
           </div>
-          <span className="rounded-lg bg-white/15 px-2.5 py-1 text-xs font-bold">Ochish</span>
-        </button>
-      )}
 
-      {/* Orders & Live Status Timeline (includes both Shop & Qor Parcha Gift Orders!) */}
-      <section className="space-y-2.5">
-        <div className="flex items-center gap-2">
-          <Package className="w-4 h-4 text-[var(--app-primary)]" />
-          <h2 className="text-base font-extrabold">
-            Buyurtmalarim ({orders.length + wallet.rewardOrders.length})
-          </h2>
+          <button
+            type="button"
+            onClick={() => {
+              hapticSelect();
+              onChangeSegment();
+            }}
+            aria-label="Psixologik profilni yangilash"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/20 text-white backdrop-blur-md active:scale-90 transition"
+          >
+            <SlidersHorizontal className="w-4 h-4" />
+          </button>
         </div>
 
-        {orders.length === 0 && wallet.rewardOrders.length === 0 ? (
-          <div className="card-surface rounded-2xl p-4 text-xs text-[var(--app-muted)] text-center">
-            Hali buyurtma bermagansiz. Do‘kon bo‘limidan ilk xaridingizni qiling!
+        {/* Psychological Archetype Strip */}
+        {psychLabel && (
+          <div className="relative flex items-center gap-2 rounded-2xl bg-white/15 px-3 py-2 text-[11px] backdrop-blur-md">
+            <Sparkles className="w-3.5 h-3.5 shrink-0 text-amber-200" />
+            <span className="truncate font-semibold">{psychLabel}</span>
           </div>
-        ) : (
-          <div className="space-y-3">
-            {wallet.rewardOrders.map((ro) => (
-              <div key={ro.id} className="card-surface winter-card-frost rounded-2xl p-3.5 space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-extrabold">❄️ #{ro.id} • Maxsus sovg‘a</span>
-                  <span className="rounded-full bg-[var(--app-primary)]/15 px-2.5 py-0.5 text-[10px] font-bold text-[var(--app-primary)]">
-                    {ro.status}
-                  </span>
+        )}
+
+        {/* Dual Balance Pills: Qor Parcha + Bonus */}
+        <div className="relative grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              hapticSelect();
+              setSnowOpen(true);
+            }}
+            className="flex items-center justify-between rounded-2xl bg-white/20 px-3.5 py-2.5 text-left backdrop-blur-md active:scale-[0.98] transition"
+          >
+            <div>
+              <div className="text-[9px] font-bold uppercase tracking-wider text-white/80">
+                Qor parcha
+              </div>
+              <div className="text-sm font-extrabold">{wallet.balance} ❄️</div>
+            </div>
+            <Snowflake className="w-4 h-4 text-white/90" />
+          </button>
+
+          <div className="flex items-center justify-between rounded-2xl bg-white/16 px-3.5 py-2.5 backdrop-blur-md">
+            <div>
+              <div className="text-[9px] font-bold uppercase tracking-wider text-white/80">
+                Cashback bonus
+              </div>
+              <div className="text-sm font-extrabold">{formatUZS(user.bonus_points)}</div>
+            </div>
+            <Award className="w-4 h-4 text-amber-200" />
+          </div>
+        </div>
+
+        {/* VIP Tier Progress Bar */}
+        {vip.nextTierName && vip.nextTierAt && (
+          <div className="relative space-y-1">
+            <div className="flex justify-between text-[10px] font-semibold text-white/85">
+              <span>Keyingi daraja: {vip.nextTierName}</span>
+              <span>
+                {wallet.lifetimeEarned}/{vip.nextTierAt} ❄️
+              </span>
+            </div>
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/25">
+              <div
+                className="h-full rounded-full bg-white transition-all duration-500"
+                style={{ width: `${vip.progressPercent}%` }}
+              />
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* 3 CLEAN SEGMENTED SUB-TABS */}
+      <div className="grid grid-cols-3 gap-1.5 rounded-full card-surface p-1">
+        {[
+          { id: "orders", label: `Buyurtma (${totalOrdersCount})`, icon: Package },
+          { id: "budget", label: "Budjet", icon: Wallet },
+          { id: "settings", label: "Sozlama", icon: Settings },
+        ].map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => {
+              hapticSelect();
+              setSubTab(t.id as "orders" | "budget" | "settings");
+            }}
+            className={`flex items-center justify-center gap-1 rounded-full py-2 text-[11px] font-bold transition ${
+              subTab === t.id
+                ? "bg-[var(--app-ink)] text-[var(--app-ink-contrast)] shadow-sm"
+                : "text-[var(--app-muted)]"
+            }`}
+          >
+            <t.icon className="w-3.5 h-3.5" /> {t.label}
+          </button>
+        ))}
+      </div>
+
+      {/* SUB-TAB 1: EXPANDABLE ORDERS (SHOP + QOR PARCHA GIFTS) */}
+      {subTab === "orders" && (
+        <section className="space-y-3">
+          {totalOrdersCount === 0 ? (
+            <div className="card-surface rounded-[26px] p-6 text-center space-y-2">
+              <div className="text-3xl">🛍️</div>
+              <div className="text-sm font-extrabold">Hali buyurtmalar yo‘q</div>
+              <p className="text-xs text-[var(--app-muted)]">
+                Do‘kon bo‘limidan ilk xaridingizni qiling va +❄️ Qor parcha yig‘ing!
+              </p>
+            </div>
+          ) : (
+            <>
+              {wallet.rewardOrders.map((ro) => (
+                <div
+                  key={ro.id}
+                  className="card-surface winter-card-frost rounded-[24px] p-4 space-y-1.5"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-extrabold">❄️ #{ro.id} • Maxsus sovg‘a</span>
+                    <span className="rounded-full bg-[var(--app-primary)]/15 px-2.5 py-0.5 text-[10px] font-bold text-[var(--app-primary)]">
+                      {ro.status}
+                    </span>
+                  </div>
+                  <div className="text-xs font-bold">{ro.title}</div>
+                  <div className="flex items-center justify-between text-[11px] text-[var(--app-muted)]">
+                    <span className="truncate pr-2">📍 {ro.deliveryAddress}</span>
+                    <span className="shrink-0 font-extrabold text-[var(--app-primary)]">
+                      {ro.costSnowflakes} ❄️
+                    </span>
+                  </div>
                 </div>
-                <div className="text-xs font-bold">{ro.title}</div>
-                <div className="flex items-center justify-between text-[11px] text-[var(--app-muted)]">
-                  <span className="truncate pr-2">📍 {ro.deliveryAddress}</span>
-                  <span className="shrink-0 font-extrabold text-[var(--app-primary)]">
-                    {ro.costSnowflakes} ❄️
-                  </span>
+              ))}
+
+              {orders.map((order) => {
+                const stepIndex = ORDER_STEPS.findIndex((s) => s.key === order.status);
+                const expanded = expandedOrderId === order.id;
+
+                return (
+                  <div key={order.id} className="card-surface rounded-[24px] p-4 space-y-3">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        hapticSelect();
+                        setExpandedOrderId(expanded ? null : order.id);
+                      }}
+                      className="w-full text-left space-y-2.5"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-extrabold">#{order.order_number}</span>
+                        <div className="flex items-center gap-1.5">
+                          <span className="rounded-full soft-surface px-2.5 py-0.5 text-[10px] font-bold text-[var(--app-primary)]">
+                            {order.status_label}
+                          </span>
+                          {expanded ? (
+                            <ChevronUp className="w-4 h-4 text-[var(--app-muted)]" />
+                          ) : (
+                            <ChevronDown className="w-4 h-4 text-[var(--app-muted)]" />
+                          )}
+                        </div>
+                      </div>
+
+                      {/* 5-step Timeline Bar */}
+                      <div className="flex items-center gap-1">
+                        {ORDER_STEPS.map((s, idx) => (
+                          <div
+                            key={s.key}
+                            className={`h-1.5 flex-1 rounded-full ${
+                              idx <= stepIndex
+                                ? "bg-[var(--app-primary)]"
+                                : "bg-[var(--app-border-subtle)]"
+                            }`}
+                          />
+                        ))}
+                      </div>
+
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="text-[var(--app-muted)]">
+                          {order.items.length} xil mahsulot •{" "}
+                          {new Date(order.created_at).toLocaleDateString("uz-UZ")}
+                        </span>
+                        <span className="font-extrabold">{formatUZS(order.total_uzs)}</span>
+                      </div>
+                    </button>
+
+                    {/* Expandable Order Receipt Details */}
+                    <AnimatePresence>
+                      {expanded && (
+                        <motion.div
+                          initial={{ height: 0, opacity: 0 }}
+                          animate={{ height: "auto", opacity: 1 }}
+                          exit={{ height: 0, opacity: 0 }}
+                          className="overflow-hidden border-t border-[var(--app-border-subtle)] pt-3 space-y-2.5 text-xs"
+                        >
+                          <div className="space-y-1.5">
+                            {order.items.map((item, idx) => (
+                              <div key={idx} className="flex justify-between text-[11px]">
+                                <span className="text-[var(--app-muted)] pr-2">
+                                  {item.product_title} × {item.quantity}
+                                </span>
+                                <span className="font-bold shrink-0">
+                                  {formatUZS(item.line_total_uzs)}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+
+                          <div className="rounded-2xl soft-surface p-2.5 space-y-1 text-[11px] text-[var(--app-muted)]">
+                            <div>📍 Manzil: {order.delivery_address}</div>
+                            <div>📞 Telefon: {order.customer_phone}</div>
+                            <div>💳 To‘lov: {order.payment_method}</div>
+                            {order.discount_uzs > 0 && (
+                              <div className="text-[var(--app-sage)] font-bold">
+                                🏷️ Chegirma: -{formatUZS(order.discount_uzs)}
+                              </div>
+                            )}
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => openExternalUrl(`https://t.me/${botUsername}`)}
+                            className="w-full inline-flex items-center justify-center gap-1.5 rounded-full soft-surface py-2 text-[11px] font-extrabold text-[var(--app-primary)]"
+                          >
+                            <MessageCircleHeart className="w-3.5 h-3.5" /> Operator bilan bog‘lanish
+                          </button>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </div>
+                );
+              })}
+            </>
+          )}
+        </section>
+      )}
+
+      {/* SUB-TAB 2: OILAVIY BUDJET 2.0 WITH CATEGORIES & VISUAL CHART */}
+      {subTab === "budget" && (
+        <section className="space-y-3.5">
+          {budget && (
+            <div className="grid grid-cols-3 gap-2 text-center">
+              <div className="card-surface rounded-[22px] p-3">
+                <div className="text-[10px] font-semibold text-[var(--app-muted)]">Kirim</div>
+                <div className="mt-0.5 text-xs font-extrabold text-[var(--app-sage)]">
+                  +{budget.total_income_uzs.toLocaleString("ru-RU")}
                 </div>
               </div>
-            ))}
-            {orders.map((order) => {
-              const stepIndex = ORDER_STEPS.findIndex((s) => s.key === order.status);
-              return (
-                <div key={order.id} className="card-surface rounded-2xl p-3.5 space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-extrabold">#{order.order_number}</span>
-                    <span className="rounded-full soft-surface px-2.5 py-0.5 text-[10px] font-bold text-[var(--app-primary)]">
-                      {order.status_label}
-                    </span>
-                  </div>
+              <div className="card-surface rounded-[22px] p-3">
+                <div className="text-[10px] font-semibold text-[var(--app-muted)]">Chiqim</div>
+                <div className="mt-0.5 text-xs font-extrabold text-[var(--app-primary)]">
+                  -{budget.total_expense_uzs.toLocaleString("ru-RU")}
+                </div>
+              </div>
+              <div className="card-surface rounded-[22px] p-3">
+                <div className="text-[10px] font-semibold text-[var(--app-muted)]">Qoldiq</div>
+                <div className="mt-0.5 text-xs font-extrabold">
+                  {budget.balance_uzs.toLocaleString("ru-RU")}
+                </div>
+              </div>
+            </div>
+          )}
 
-                  {/* Progress Timeline */}
-                  <div className="flex items-center gap-1">
-                    {ORDER_STEPS.map((s, idx) => (
-                      <div
-                        key={s.key}
-                        className={`h-1.5 flex-1 rounded-full ${
-                          idx <= stepIndex ? "bg-[var(--app-primary)]" : "bg-[var(--app-border)]"
-                        }`}
-                      />
-                    ))}
-                  </div>
+          {/* Add Entry Form with Category Chips */}
+          <form onSubmit={addBudget} noValidate className="card-surface rounded-[26px] p-4 space-y-3">
+            <div className="grid grid-cols-2 gap-1.5 rounded-full soft-surface p-1">
+              <button
+                type="button"
+                onClick={() => {
+                  hapticSelect();
+                  setEntryType("expense");
+                  setCategory(EXPENSE_CATEGORIES[0]);
+                }}
+                className={`rounded-full py-1.5 text-xs font-extrabold transition ${
+                  entryType === "expense"
+                    ? "bg-[var(--app-primary)] text-white shadow-sm"
+                    : "text-[var(--app-muted)]"
+                }`}
+              >
+                Chiqim (-)
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  hapticSelect();
+                  setEntryType("income");
+                  setCategory(INCOME_CATEGORIES[0]);
+                }}
+                className={`rounded-full py-1.5 text-xs font-extrabold transition ${
+                  entryType === "income"
+                    ? "bg-[var(--app-sage)] text-white shadow-sm"
+                    : "text-[var(--app-muted)]"
+                }`}
+              >
+                Kirim (+)
+              </button>
+            </div>
 
-                  <div className="flex items-center justify-between text-xs">
+            {/* Selectable Category Pills */}
+            <div className="flex flex-wrap gap-1.5">
+              {activeCategoryList.map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => {
+                    hapticSelect();
+                    setCategory(cat);
+                  }}
+                  className={`rounded-full px-3 py-1 text-[11px] font-bold transition ${
+                    category === cat
+                      ? "bg-[var(--app-ink)] text-[var(--app-ink-contrast)]"
+                      : "soft-surface text-[var(--app-muted)]"
+                  }`}
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex gap-2">
+              <input
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="Nomi (masalan: Mevalar)"
+                className="flex-1 min-w-0 rounded-2xl soft-surface px-3.5 py-2.5 text-xs outline-none"
+              />
+              <input
+                type="number"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                placeholder="Summa"
+                className="w-28 rounded-2xl soft-surface px-3 py-2.5 text-xs outline-none"
+              />
+              <button
+                type="submit"
+                aria-label="Qo'shish"
+                className="flex h-10 w-10 items-center justify-center rounded-full ink-button shrink-0 active:scale-90 transition"
+              >
+                <Plus className="w-4 h-4" />
+              </button>
+            </div>
+
+            {budgetError && (
+              <div className="text-[11px] font-bold text-red-400">{budgetError}</div>
+            )}
+          </form>
+
+          {/* Visual Category Spending Breakdown */}
+          {expenseBreakdown.length > 0 && (
+            <div className="card-surface rounded-[26px] p-4 space-y-2.5">
+              <div className="flex items-center gap-1.5 text-xs font-extrabold">
+                <PieChart className="w-4 h-4 text-[var(--app-primary)]" /> Xarajatlar tahlili
+              </div>
+              {expenseBreakdown.map((row) => (
+                <div key={row.category} className="space-y-1">
+                  <div className="flex justify-between text-[11px]">
+                    <span className="font-bold">{row.category}</span>
                     <span className="text-[var(--app-muted)]">
-                      {order.items.length} xil mahsulot
+                      {formatUZS(row.sum)} ({row.percent}%)
                     </span>
-                    <span className="font-extrabold">{formatUZS(order.total_uzs)}</span>
+                  </div>
+                  <div className="h-2 w-full overflow-hidden rounded-full soft-surface">
+                    <div
+                      className="h-full rounded-full bg-[var(--app-primary)] transition-all duration-500"
+                      style={{ width: `${row.percent}%` }}
+                    />
                   </div>
                 </div>
+              ))}
+            </div>
+          )}
+
+          {/* Entries History */}
+          {budget && budget.entries.length > 0 && (
+            <div className="card-surface rounded-[26px] p-4 space-y-2">
+              <div className="text-xs font-extrabold">So‘nggi yozuvlar</div>
+              {budget.entries.slice(0, 8).map((entry) => (
+                <div
+                  key={entry.id}
+                  className="flex items-center justify-between text-xs py-1.5 border-b last:border-b-0 border-[var(--app-border-subtle)]"
+                >
+                  <div className="min-w-0 pr-2">
+                    <div className="font-bold truncate">{entry.title}</div>
+                    <div className="text-[10px] text-[var(--app-muted)]">{entry.category}</div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span
+                      className={`font-extrabold ${
+                        entry.entry_type === "income"
+                          ? "text-[var(--app-sage)]"
+                          : "text-[var(--app-primary)]"
+                      }`}
+                    >
+                      {entry.entry_type === "income" ? "+" : "-"}
+                      {entry.amount_uzs.toLocaleString("ru-RU")}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => removeBudget(entry.id)}
+                      aria-label="O'chirish"
+                      className="text-[var(--app-muted)] hover:text-red-400 p-1"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* SUB-TAB 3: SETTINGS (iOS TOGGLES + PSYCH JOURNEY + ADMIN PANEL) */}
+      {subTab === "settings" && (
+        <section className="space-y-3.5">
+          {/* iOS-Style Animated Toggle Switches */}
+          <div className="card-surface rounded-[26px] p-4 space-y-3.5">
+            <div className="flex items-center gap-2">
+              <Bell className="w-4 h-4 text-[var(--app-primary)]" />
+              <h2 className="text-sm font-extrabold">Telegram bildirishnomalar</h2>
+            </div>
+            {(
+              [
+                ["notify_daily_tip", "Har kungi foydali maslahat"],
+                ["notify_discounts", "Haftalik chegirmalar va aksiyalar"],
+                ["notify_orders", "Buyurtma holati o‘zgarishlari"],
+                ["notify_news", "Tekshirilgan AI yangiliklari"],
+              ] as const
+            ).map(([key, label]) => {
+              const checked = user[key];
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => toggleNotify(key)}
+                  className="flex w-full items-center justify-between text-xs text-left"
+                >
+                  <span className="font-medium">{label}</span>
+                  <span
+                    className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+                      checked ? "bg-[var(--app-primary)]" : "soft-surface"
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${
+                        checked ? "translate-x-6" : "translate-x-1"
+                      }`}
+                    />
+                  </span>
+                </button>
               );
             })}
           </div>
-        )}
-      </section>
 
-      {/* Family Budget Tracker */}
-      <section className="card-surface rounded-3xl p-4 space-y-3">
-        <div className="flex items-center gap-2">
-          <Wallet className="w-4 h-4 text-[var(--app-primary)]" />
-          <h2 className="text-base font-extrabold">Oilaviy budjet</h2>
-        </div>
-
-        {budget && (
-          <div className="grid grid-cols-3 gap-2 text-center">
-            <div className="rounded-xl bg-emerald-500/10 p-2">
-              <div className="text-[10px] text-[var(--app-muted)]">Kirim</div>
-              <div className="text-xs font-extrabold text-[var(--app-sage)]">
-                {budget.total_income_uzs.toLocaleString("ru-RU")}
+          {/* Retake 7-Step Psychological Journey */}
+          <button
+            type="button"
+            onClick={() => {
+              hapticSelect();
+              onChangeSegment();
+            }}
+            className="w-full card-surface flex items-center justify-between rounded-[24px] p-4 text-left active:scale-[0.98] transition"
+          >
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 items-center justify-center rounded-2xl soft-surface text-[var(--app-primary)]">
+                <Sparkles className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="text-xs font-extrabold">7 bosqichli psixologik sozlash</div>
+                <div className="text-[11px] text-[var(--app-muted)]">
+                  30 kunlik OnaAI rejasini qayta yaratish
+                </div>
               </div>
             </div>
-            <div className="rounded-xl bg-rose-500/10 p-2">
-              <div className="text-[10px] text-[var(--app-muted)]">Chiqim</div>
-              <div className="text-xs font-extrabold text-[var(--app-primary)]">
-                {budget.total_expense_uzs.toLocaleString("ru-RU")}
-              </div>
-            </div>
-            <div className="rounded-xl soft-surface p-2">
-              <div className="text-[10px] text-[var(--app-muted)]">Qoldiq</div>
-              <div className="text-xs font-extrabold">
-                {budget.balance_uzs.toLocaleString("ru-RU")}
-              </div>
-            </div>
-          </div>
-        )}
+            <SlidersHorizontal className="w-4 h-4 text-[var(--app-muted)]" />
+          </button>
 
-        <form onSubmit={addBudget} className="space-y-2">
-          <div className="grid grid-cols-2 gap-2">
+          {/* Admin Panel & Backup Shortcut */}
+          {user.is_admin && (
             <button
               type="button"
-              onClick={() => setEntryType("expense")}
-              className={`rounded-xl py-1.5 text-xs font-bold border ${
-                entryType === "expense"
-                  ? "border-[var(--app-primary)] bg-rose-500/10 text-[var(--app-primary)]"
-                  : "border-[var(--app-border)] text-[var(--app-muted)]"
-              }`}
+              onClick={onOpenAdmin}
+              className="w-full card-surface flex items-center justify-between rounded-[24px] p-4 text-left active:scale-[0.98] transition"
             >
-              Chiqim (-)
-            </button>
-            <button
-              type="button"
-              onClick={() => setEntryType("income")}
-              className={`rounded-xl py-1.5 text-xs font-bold border ${
-                entryType === "income"
-                  ? "border-[var(--app-sage)] bg-emerald-500/10 text-[var(--app-sage)]"
-                  : "border-[var(--app-border)] text-[var(--app-muted)]"
-              }`}
-            >
-              Kirim (+)
-            </button>
-          </div>
-          <div className="flex gap-2">
-            <input
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Nomi (masalan: Mevalar)"
-              className="flex-1 rounded-xl border border-[var(--app-border)] bg-transparent px-3 py-2 text-xs outline-none"
-            />
-            <input
-              type="number"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              placeholder="Summa"
-              className="w-28 rounded-xl border border-[var(--app-border)] bg-transparent px-3 py-2 text-xs outline-none"
-            />
-            <button
-              type="submit"
-              className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--app-primary)] text-white shrink-0"
-            >
-              <Plus className="w-4 h-4" />
-            </button>
-          </div>
-        </form>
-
-        {budget && budget.entries.length > 0 && (
-          <div className="space-y-1.5 pt-1">
-            {budget.entries.slice(0, 5).map((entry) => (
-              <div
-                key={entry.id}
-                className="flex items-center justify-between text-xs py-1 border-b last:border-b-0 border-[var(--app-border)]"
-              >
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-2xl blossom-hero text-white">
+                  <Shield className="w-5 h-5" />
+                </div>
                 <div>
-                  <span className="font-semibold">{entry.title}</span>
-                  <span className="ml-1.5 text-[10px] text-[var(--app-muted)]">{entry.category}</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span
-                    className={`font-bold ${
-                      entry.entry_type === "income"
-                        ? "text-[var(--app-sage)]"
-                        : "text-[var(--app-primary)]"
-                    }`}
-                  >
-                    {entry.entry_type === "income" ? "+" : "-"}
-                    {entry.amount_uzs.toLocaleString("ru-RU")}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => removeBudget(entry.id)}
-                    className="text-[var(--app-muted)] hover:text-red-500"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                  <div className="text-xs font-extrabold">Admin Panel & Backup</div>
+                  <div className="text-[11px] text-[var(--app-muted)]">
+                    Buyurtmalar, mahsulotlar, AI yangiliklar va zaxira
+                  </div>
                 </div>
               </div>
-            ))}
-          </div>
-        )}
-      </section>
+              <span className="rounded-full ink-button px-3 py-1 text-[11px] font-extrabold">
+                Ochish
+              </span>
+            </button>
+          )}
+        </section>
+      )}
 
-      {/* Notification Preferences */}
-      <section className="card-surface rounded-3xl p-4 space-y-3">
-        <div className="flex items-center gap-2">
-          <Bell className="w-4 h-4 text-[var(--app-primary)]" />
-          <h2 className="text-base font-extrabold">Telegram bildirishnomalar</h2>
-        </div>
-        {(
-          [
-            ["notify_daily_tip", "Har kungi foydali maslahat"],
-            ["notify_discounts", "Haftalik chegirmalar va aksiyalar"],
-            ["notify_orders", "Buyurtma holati o‘zgarishlari"],
-            ["notify_news", "Tekshirilgan AI yangiliklari"],
-          ] as const
-        ).map(([key, label]) => (
-          <label key={key} className="flex items-center justify-between text-xs cursor-pointer">
-            <span>{label}</span>
-            <input
-              type="checkbox"
-              checked={user[key]}
-              onChange={() => toggleNotify(key)}
-              className="h-4 w-4 accent-[var(--app-primary)]"
-            />
-          </label>
-        ))}
-      </section>
       {snowOpen && (
         <SnowflakeShopModal
           wallet={wallet}
@@ -379,6 +727,6 @@ export function ProfileTab({
           onClose={() => setSnowOpen(false)}
         />
       )}
-    </div>
+    </motion.div>
   );
 }
