@@ -117,126 +117,158 @@ export interface PsychProfileInput {
   goal: string[];
 }
 
-export function buildPersonalizedDailyTemplate(answers: PsychProfileInput): Omit<PlannerTask, "id" | "status">[] {
-  const tasks: Omit<PlannerTask, "id" | "status">[] = [];
+export function buildPersonalizedDailyTemplate(
+  answers: PsychProfileInput,
+  dayOffset: number = 0,
+  targetDate: Date = new Date()
+): Omit<PlannerTask, "id" | "status">[] {
   const segs = answers.segments;
   const goals = answers.goal;
   const challenges = answers.challenge;
   const energy = answers.energy;
+  const dow = targetDate.getDay(); // 0=Ya, 6=Sh
+  const isWeekend = dow === 0 || dow === 6;
 
-  // 1. Morning wellness / calm anchor
-  if (energy.includes("tired") || energy.includes("drained") || challenges.includes("sleep")) {
-    tasks.push({
-      title: "1 daqiqalik tinch nafas mashqi va iliq suv",
-      category: "Salomatlik",
-      plannedTime: "08:30",
-      durationMin: 10,
-    });
-  } else {
-    tasks.push({
-      title: "Ertalabki suv, cho‘zilish va kunlik niyat",
-      category: "Salomatlik",
-      plannedTime: "08:30",
-      durationMin: 15,
-    });
-  }
+  // 1. Morning Wellness Pool (rotates every day)
+  const calmMorningPool = [
+    { title: "1 daqiqalik tinch nafas mashqi va iliq suv", time: "08:30", dur: 10 },
+    { title: "Deraza ochib toza havoda 5 daqiqa cho‘zilish", time: "08:30", dur: 10 },
+    { title: "Shoshilmasdan issiq choy va bugungi 1 ta asosiy niyat", time: "08:45", dur: 10 },
+    { title: "Yelka va bo‘yin uchun 5 daqiqalik yengil mashq", time: "08:30", dur: 10 },
+    { title: "Ertalabki shukronalik: bugungi 3 ta yaxshi narsa", time: "08:30", dur: 10 },
+    { title: "Vitaminlar, iliq suv va telefonsiz ilk 15 daqiqa", time: "08:20", dur: 15 },
+    { title: "Sevimli sokin musiqa ostida nonushta tayyorlash", time: "08:45", dur: 15 },
+  ];
 
-  // 2. Child / Motherhood stage task (including 18+)
-  if (segs.includes("pregnant")) {
-    tasks.push({
-      title: "20 daqiqa sokin sayr va bo‘lajak chaqaloq bilan muloqot",
-      category: "Salomatlik",
-      plannedTime: "11:00",
-      durationMin: 20,
-    });
+  const activeMorningPool = [
+    { title: "Ertalabki suv, 10 daqiqa yengil badantarbiya", time: "08:00", dur: 15 },
+    { title: "Kunlik 3 ta eng muhim vazifani belgilash", time: "08:30", dur: 10 },
+    { title: "Toza havoda 15 daqiqa tetiklantiruvchi yurish", time: "08:30", dur: 15 },
+    { title: "Sog‘lom nonushta va kunlik energiya rejasi", time: "08:15", dur: 15 },
+    { title: "Yuz parvarishi va o‘ziga mehrli 10 daqiqa", time: "08:30", dur: 10 },
+    { title: "Haftalik kichik maqsadni ko‘rib chiqish", time: "08:30", dur: 10 },
+    { title: "Dam olish kuni — shoshilmasdan oilaviy nonushta", time: "09:30", dur: 25 },
+  ];
+
+  const morningPool =
+    energy.includes("tired") || energy.includes("drained") || challenges.includes("sleep")
+      ? calmMorningPool
+      : activeMorningPool;
+  const mPick = morningPool[dayOffset % morningPool.length];
+
+  // 2. Child / Motherhood Stage Pool (tailored to selected stage, incl. 18+)
+  let familyPool: { title: string; cat: TaskCategory; time: string; dur: number }[] = [
+    { title: "Farzand bilan 15 daqiqa rasmli kitob o‘qish", cat: "Farzand", time: "11:30", dur: 15 },
+    { title: "Ranglar va shakllar bo‘yicha Montessori o‘yini", cat: "Farzand", time: "11:00", dur: 15 },
+    { title: "Birgalikda rasm chizish yoki plastilin mashg‘uloti", cat: "Farzand", time: "11:30", dur: 20 },
+    { title: "OnaAI yordamida shaxsiy qisqa ertak to‘qish", cat: "Farzand", time: "12:00", dur: 15 },
+    { title: "Bola bilan quchoqlashib 10 daqiqa samimiy suhbat", cat: "Farzand", time: "11:30", dur: 10 },
+    { title: "Musiqa qo‘yib birgalikda harakatli o‘yin o‘ynash", cat: "Farzand", time: "11:00", dur: 15 },
+    { title: "Oilaviy bog‘da yoki hovlida birga sayr qilish", cat: "Farzand", time: "11:30", dur: 30 },
+  ];
+
+  if (segs.includes("adult-child")) {
+    familyPool = [
+      { title: "Katta farzandlar bilan mehrli suhbat va hol-ahvol so‘rash", cat: "Farzand", time: "18:00", dur: 15 },
+      { title: "Oilaviy dasturxon atrofida telefonsiz kechki suhbat", cat: "Farzand", time: "19:30", dur: 25 },
+      { title: "Farzandning yangi g‘oya yoki rejasini tinglab qo‘llash", cat: "Farzand", time: "18:30", dur: 15 },
+      { title: "Sevimli oilaviy taomni birgalikda pishirish", cat: "Uy-ro'zg'or", time: "17:30", dur: 30 },
+      { title: "Yaqinlar yoki farzandlarga iliq ovozli xabar yuborish", cat: "Farzand", time: "12:00", dur: 10 },
+      { title: "Oilaviy foto-albom va shirin xotiralarni eslash", cat: "Farzand", time: "19:00", dur: 20 },
+      { title: "Dam olish kuni — yaqinlar bilan choy ustida uchrashuv", cat: "Farzand", time: "16:00", dur: 40 },
+    ];
+  } else if (segs.includes("pregnant")) {
+    familyPool = [
+      { title: "20 daqiqa sokin sayr va toza havo nafas mashqi", cat: "Salomatlik", time: "11:00", dur: 20 },
+      { title: "Bo‘lajak chaqaloq bilan mehrli suhbat va sokin musiqa", cat: "Farzand", time: "12:00", dur: 15 },
+      { title: "Bel va oyoqlar uchun yengil dam olish holati", cat: "Salomatlik", time: "15:00", dur: 15 },
+      { title: "Tug‘ruqxona sumkasi ro‘yxatini ko‘rib chiqish", cat: "Uy-ro'zg'or", time: "13:00", dur: 15 },
+      { title: "Homiladorlik bo‘yicha 1 ta mutaxassis maqolasini o‘qish", cat: "Salomatlik", time: "11:30", dur: 10 },
+      { title: "Foydali meva-sabzavotli tushlik tayyorlash", cat: "Salomatlik", time: "13:00", dur: 20 },
+      { title: "Turmush o‘rtoq bilan kechki sokin sayr", cat: "Farzand", time: "18:30", dur: 25 },
+    ];
   } else if (segs.includes("0-1")) {
-    tasks.push({
-      title: "Chaqaloq bilan ko‘z-ko‘zga qarab muloqot va massaj",
-      category: "Farzand",
-      plannedTime: "11:00",
-      durationMin: 15,
-    });
-  } else if (segs.includes("1-3") || segs.includes("3-6")) {
-    tasks.push({
-      title: "Farzand bilan 15 daqiqa Montessori / rasmli kitob",
-      category: "Farzand",
-      plannedTime: "11:30",
-      durationMin: 15,
-    });
+    familyPool = [
+      { title: "Chaqaloq bilan ko‘z-ko‘zga qarab mehrli gaplashish", cat: "Farzand", time: "10:30", dur: 10 },
+      { title: "Qorincha ustida yotqizish (tummy time) va massaj", cat: "Farzand", time: "11:00", dur: 10 },
+      { title: "Kolyaskada 25 daqiqa toza havoda sayr qilish", cat: "Salomatlik", time: "16:00", dur: 25 },
+      { title: "Kechki iliq cho‘milish va tinch uyqu marosimi", cat: "Farzand", time: "20:00", dur: 20 },
+      { title: "Rangli kontrast kartochkalar bilan 10 daq mashg‘ulot", cat: "Farzand", time: "11:30", dur: 10 },
+      { title: "Bola uxlagan paytda ona ham 20 daqiqa mizg‘ib olishi", cat: "O'zim uchun", time: "14:00", dur: 20 },
+      { title: "Chaqaloqning haftalik o‘zgarishlarini qayd etish", cat: "Farzand", time: "17:00", dur: 10 },
+    ];
   } else if (segs.includes("school")) {
-    tasks.push({
-      title: "Farzand bilan maktab kuni haqida samimiy suhbat",
-      category: "Farzand",
-      plannedTime: "15:30",
-      durationMin: 15,
-    });
-  } else if (segs.includes("adult-child")) {
-    tasks.push({
-      title: "Katta farzandlar bilan mehrli suhbat va qo‘llab-quvvatlash",
-      category: "Farzand",
-      plannedTime: "18:00",
-      durationMin: 15,
-    });
+    familyPool = [
+      { title: "Maktab kuni haqida 3 ta ijobiy savol bilan suhbat", cat: "Farzand", time: "15:30", dur: 15 },
+      { title: "Uy vazifasini bosimsiz, qo‘llab-quvvatlab tekshirish", cat: "Farzand", time: "16:30", dur: 20 },
+      { title: "Birgalikda 15 daqiqa badiiy kitob o‘qish", cat: "Farzand", time: "19:30", dur: 15 },
+      { title: "Mantiqiy jumboq yoki shaxmat/stol o‘yini o‘ynash", cat: "Farzand", time: "18:00", dur: 20 },
+      { title: "Farzand bilan ertangi maktab kiyimi va sumkasini tayyorlash", cat: "Uy-ro'zg'or", time: "20:00", dur: 10 },
+      { title: "OnaAI bilan qiziqarli fan mavzusini birga o‘rganish", cat: "Farzand", time: "17:00", dur: 15 },
+      { title: "Dam olish kuni — oilaviy sayr yoki qiziqarli ijod", cat: "Farzand", time: "14:00", dur: 35 },
+    ];
   }
 
-  // 3. Goal-driven growth / budget / smart home task
-  if (goals.includes("income") || challenges.includes("growth") || segs.includes("homemaker")) {
-    tasks.push({
-      title: "OnaAI vositalari orqali 20 daqiqa shaxsiy rivojlanish",
-      category: "O'zim uchun",
-      plannedTime: "14:00",
-      durationMin: 20,
-    });
-  } else if (goals.includes("smart_shop") || challenges.includes("time")) {
-    tasks.push({
-      title: "Haftalik xarid va uy rejalarini 10 daqiqada tartiblash",
-      category: "Uy-ro'zg'or",
-      plannedTime: "14:00",
-      durationMin: 10,
-    });
-  } else {
-    tasks.push({
-      title: "Toza havoda 20 daqiqa piyoda yurish",
-      category: "Salomatlik",
-      plannedTime: "16:30",
-      durationMin: 20,
-    });
-  }
+  const fPick = familyPool[(dayOffset + (isWeekend ? 6 : 0)) % familyPool.length];
 
-  // 4. Evening self-care / emotional recharge
-  if (answers.selfTime.includes("zero") || goals.includes("calm")) {
-    tasks.push({
-      title: "Kechki sokin pauza: telefonsiz 15 daqiqa choy va dam olish",
-      category: "O'zim uchun",
-      plannedTime: "21:00",
-      durationMin: 15,
-    });
-  } else {
-    tasks.push({
-      title: "Kunning 3 ta shukronaligi va sevimli kitob o‘qish",
-      category: "O'zim uchun",
-      plannedTime: "21:15",
-      durationMin: 20,
-    });
-  }
+  // 3. Growth / Home / Budget Pool (varies across 30 days)
+  const growthPool: { title: string; cat: TaskCategory; time: string; dur: number }[] =
+    goals.includes("income") || challenges.includes("growth") || segs.includes("homemaker")
+      ? [
+          { title: "Canva AI da 1 ta zamonaviy post dizaynini sinab ko‘rish", cat: "O'zim uchun", time: "14:00", dur: 20 },
+          { title: "OnaAI yordamida uyda daromad g‘oyasini rejalashtirish", cat: "O'zim uchun", time: "14:30", dur: 15 },
+          { title: "Oilaviy budjetga bugungi kirim-chiqimlarni kiritish", cat: "Uy-ro'zg'or", time: "15:00", dur: 10 },
+          { title: "CapCut AI orqali qisqa video montajini o‘rganish", cat: "O'zim uchun", time: "14:00", dur: 20 },
+          { title: "O‘zbekcha kopirayting: 1 ta chiroyli matn yozib ko‘rish", cat: "O'zim uchun", time: "14:30", dur: 15 },
+          { title: "Haftalik oilaviy xaridlar va tejash rejasini tuzish", cat: "Uy-ro'zg'or", time: "14:00", dur: 15 },
+          { title: "O‘tgan hafta o‘rgangan ko‘nikmani mustahkamlash", cat: "O'zim uchun", time: "15:00", dur: 20 },
+        ]
+      : [
+          { title: "10 daqiqalik tezkor tartiblash (faqat 1 ta zona)", cat: "Uy-ro'zg'or", time: "14:00", dur: 10 },
+          { title: "Oilaviy budjetga bugungi xarajatlarni qayd etish", cat: "Uy-ro'zg'or", time: "14:30", dur: 10 },
+          { title: "Haftalik foydali taomnoma g‘oyasini yozib qo‘yish", cat: "Uy-ro'zg'or", time: "14:00", dur: 15 },
+          { title: "Toza havoda 20 daqiqa tez yurish", cat: "Salomatlik", time: "16:30", dur: 20 },
+          { title: "Ona va bola markazidan 1 ta foydali maqola o‘qish", cat: "O'zim uchun", time: "14:30", dur: 10 },
+          { title: "Keraksiz 5 ta narsani ajratib, uyga yengillik kiritish", cat: "Uy-ro'zg'or", time: "14:00", dur: 15 },
+          { title: "Kelasi hafta uchun yengil xaridlar ro‘yxatini tuzish", cat: "Uy-ro'zg'or", time: "15:00", dur: 15 },
+        ];
+  const gPick = growthPool[(dayOffset * 2 + 1) % growthPool.length];
 
-  return tasks;
+  // 4. Evening Self-Care & Emotional Recharge Pool
+  const eveningPool = [
+    { title: "Telefonsiz 15 daqiqa iliq choy va sokin dam olish", time: "21:00", dur: 15 },
+    { title: "Bugungi 3 ta kichik yutuq uchun o‘zingizni maqtash", time: "21:15", dur: 10 },
+    { title: "Yuz va qo‘l parvarishi — kechki go‘zallik marosimi", time: "21:30", dur: 15 },
+    { title: "Sevimli kitobdan 10 sahifa sokin mutolaa", time: "21:00", dur: 15 },
+    { title: "2 daqiqa chuqur nafas mashqi va tiniq uyquga tayyorgarlik", time: "21:45", dur: 10 },
+    { title: "Ertangi kiyim va eng muhim 1 ta ishni tayyorlab qo‘yish", time: "21:00", dur: 10 },
+    { title: "Sokin audio-kitob yoki podkast tinglab dam olish", time: "21:15", dur: 20 },
+  ];
+  const ePick = eveningPool[(dayOffset + 3) % eveningPool.length];
+
+  const dayItems: Omit<PlannerTask, "id" | "status">[] = [
+    { title: mPick.title, category: "Salomatlik", plannedTime: mPick.time, durationMin: mPick.dur },
+    { title: fPick.title, category: fPick.cat, plannedTime: fPick.time, durationMin: fPick.dur },
+    { title: gPick.title, category: gPick.cat, plannedTime: gPick.time, durationMin: gPick.dur },
+    { title: ePick.title, category: "O'zim uchun", plannedTime: ePick.time, durationMin: ePick.dur },
+  ];
+  return dayItems.sort((a, b) => a.plannedTime.localeCompare(b.plannedTime));
 }
 
 export function generateMonthlyPlanFromPsych(answers: PsychProfileInput): PlannerDatabase {
   const db = loadPlannerDb();
-  const template = buildPersonalizedDailyTemplate(answers);
   const today = new Date();
 
-  // Populate 30 days forward (today + next 29 days) while preserving completed tasks
+  // Populate 30 days forward with unique varied daily tasks per day & day-of-week
   for (let offset = 0; offset < 30; offset++) {
     const d = new Date(today);
     d.setDate(today.getDate() + offset);
     const key = toDateKey(d);
     const existing = db[key] || [];
     const alreadyDone = existing.filter((t) => t.status === "completed");
+    const dayTemplate = buildPersonalizedDailyTemplate(answers, offset, d);
 
-    const generated: PlannerTask[] = template.map((tpl, idx) => ({
+    const generated: PlannerTask[] = dayTemplate.map((tpl, idx) => ({
       id: `${key}-ai-${idx + 1}`,
       title: tpl.title,
       category: tpl.category,
