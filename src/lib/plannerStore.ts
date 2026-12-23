@@ -108,6 +108,153 @@ export function loadPlannerDb(): PlannerDatabase {
   return db;
 }
 
+export interface PsychProfileInput {
+  segments: string[];
+  energy: string[];
+  challenge: string[];
+  selfTime: string[];
+  support: string[];
+  goal: string[];
+}
+
+export function buildPersonalizedDailyTemplate(answers: PsychProfileInput): Omit<PlannerTask, "id" | "status">[] {
+  const tasks: Omit<PlannerTask, "id" | "status">[] = [];
+  const segs = answers.segments;
+  const goals = answers.goal;
+  const challenges = answers.challenge;
+  const energy = answers.energy;
+
+  // 1. Morning wellness / calm anchor
+  if (energy.includes("tired") || energy.includes("drained") || challenges.includes("sleep")) {
+    tasks.push({
+      title: "1 daqiqalik tinch nafas mashqi va iliq suv",
+      category: "Salomatlik",
+      plannedTime: "08:30",
+      durationMin: 10,
+    });
+  } else {
+    tasks.push({
+      title: "Ertalabki suv, cho‘zilish va kunlik niyat",
+      category: "Salomatlik",
+      plannedTime: "08:30",
+      durationMin: 15,
+    });
+  }
+
+  // 2. Child / Motherhood stage task (including 18+)
+  if (segs.includes("pregnant")) {
+    tasks.push({
+      title: "20 daqiqa sokin sayr va bo‘lajak chaqaloq bilan muloqot",
+      category: "Salomatlik",
+      plannedTime: "11:00",
+      durationMin: 20,
+    });
+  } else if (segs.includes("0-1")) {
+    tasks.push({
+      title: "Chaqaloq bilan ko‘z-ko‘zga qarab muloqot va massaj",
+      category: "Farzand",
+      plannedTime: "11:00",
+      durationMin: 15,
+    });
+  } else if (segs.includes("1-3") || segs.includes("3-6")) {
+    tasks.push({
+      title: "Farzand bilan 15 daqiqa Montessori / rasmli kitob",
+      category: "Farzand",
+      plannedTime: "11:30",
+      durationMin: 15,
+    });
+  } else if (segs.includes("school")) {
+    tasks.push({
+      title: "Farzand bilan maktab kuni haqida samimiy suhbat",
+      category: "Farzand",
+      plannedTime: "15:30",
+      durationMin: 15,
+    });
+  } else if (segs.includes("adult-child")) {
+    tasks.push({
+      title: "Katta farzandlar bilan mehrli suhbat va qo‘llab-quvvatlash",
+      category: "Farzand",
+      plannedTime: "18:00",
+      durationMin: 15,
+    });
+  }
+
+  // 3. Goal-driven growth / budget / smart home task
+  if (goals.includes("income") || challenges.includes("growth") || segs.includes("homemaker")) {
+    tasks.push({
+      title: "OnaAI vositalari orqali 20 daqiqa shaxsiy rivojlanish",
+      category: "O'zim uchun",
+      plannedTime: "14:00",
+      durationMin: 20,
+    });
+  } else if (goals.includes("smart_shop") || challenges.includes("time")) {
+    tasks.push({
+      title: "Haftalik xarid va uy rejalarini 10 daqiqada tartiblash",
+      category: "Uy-ro'zg'or",
+      plannedTime: "14:00",
+      durationMin: 10,
+    });
+  } else {
+    tasks.push({
+      title: "Toza havoda 20 daqiqa piyoda yurish",
+      category: "Salomatlik",
+      plannedTime: "16:30",
+      durationMin: 20,
+    });
+  }
+
+  // 4. Evening self-care / emotional recharge
+  if (answers.selfTime.includes("zero") || goals.includes("calm")) {
+    tasks.push({
+      title: "Kechki sokin pauza: telefonsiz 15 daqiqa choy va dam olish",
+      category: "O'zim uchun",
+      plannedTime: "21:00",
+      durationMin: 15,
+    });
+  } else {
+    tasks.push({
+      title: "Kunning 3 ta shukronaligi va sevimli kitob o‘qish",
+      category: "O'zim uchun",
+      plannedTime: "21:15",
+      durationMin: 20,
+    });
+  }
+
+  return tasks;
+}
+
+export function generateMonthlyPlanFromPsych(answers: PsychProfileInput): PlannerDatabase {
+  const db = loadPlannerDb();
+  const template = buildPersonalizedDailyTemplate(answers);
+  const today = new Date();
+
+  // Populate 30 days forward (today + next 29 days) while preserving completed tasks
+  for (let offset = 0; offset < 30; offset++) {
+    const d = new Date(today);
+    d.setDate(today.getDate() + offset);
+    const key = toDateKey(d);
+    const existing = db[key] || [];
+    const alreadyDone = existing.filter((t) => t.status === "completed");
+
+    const generated: PlannerTask[] = template.map((tpl, idx) => ({
+      id: `${key}-ai-${idx + 1}`,
+      title: tpl.title,
+      category: tpl.category,
+      plannedTime: tpl.plannedTime,
+      durationMin: tpl.durationMin,
+      status: "pending",
+    }));
+
+    db[key] = alreadyDone.length > 0 ? [...alreadyDone, ...generated.slice(alreadyDone.length)] : generated;
+  }
+
+  savePlannerDb(db);
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event("onalar-planner-updated"));
+  }
+  return db;
+}
+
 export function savePlannerDb(db: PlannerDatabase): void {
   if (typeof window !== "undefined") {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(db));

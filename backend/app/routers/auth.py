@@ -14,6 +14,7 @@ SEGMENTS = [
     {"id": "1-3", "label": "1–3 yoshli farzand", "emoji": "🧸", "desc": "Ilk qadamlar, nutq va Montessori mashg'ulotlari"},
     {"id": "3-6", "label": "3–6 yoshli farzand", "emoji": "🎨", "desc": "Bog'cha, ijodkorlik va maktabga tayyorgarlik"},
     {"id": "school", "label": "Maktab yoshidagi farzand", "emoji": "📚", "desc": "Ta'lim, kun tartibi va tarbiya"},
+    {"id": "adult-child", "label": "18+ yoshli farzandlar onasi", "emoji": "🌺", "desc": "Katta farzandlar, shaxsiy hayot va yangi maqsadlar"},
     {"id": "homemaker", "label": "Uy bekasi va daromad", "emoji": "💼", "desc": "Oilaviy budjet va uyda daromad topish"},
 ]
 

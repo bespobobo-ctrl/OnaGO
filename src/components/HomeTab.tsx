@@ -149,6 +149,9 @@ export function HomeTab({
     setPlannerDb(loadPlannerDb());
     const savedMood = localStorage.getItem(`onalar_mood_${toDateKey(new Date())}`) as MoodKey | null;
     if (savedMood && MOOD_PRESETS[savedMood]) setMood(savedMood);
+    const onRefresh = () => setPlannerDb(loadPlannerDb());
+    window.addEventListener("onalar-planner-updated", onRefresh);
+    return () => window.removeEventListener("onalar-planner-updated", onRefresh);
   }, []);
 
   useEffect(() => {

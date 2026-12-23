@@ -17,6 +17,7 @@ DAILY_TIPS = {
     "1-3": "Farzandingiz bilan 15 daqiqa rangli kitob yoki Montessori o'yinchoq o'ynang 🧸",
     "3-6": "Bugun bolangizga «Bugun senga nima eng ko'p yoqdi?» deb savol bering va diqqat bilan tinglang 🎨",
     "school": "Farzandingiz bilan birgalikda 15 daqiqa kitob o'qing va maktabdagi muvaffaqiyati uchun maqtang 📚",
+    "adult-child": "Katta farzandlaringiz bilan samimiy suhbatlashing va bugun o'zingizning shaxsiy orzularingizga ham 30 daqiqa ajrating 🌺",
     "homemaker": "Bugun o'zingizga ham 30 daqiqa vaqt ajrating — xotirjam ona baxtli oilaning tayanchi ❤️",
 }
 

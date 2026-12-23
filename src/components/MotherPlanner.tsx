@@ -14,6 +14,7 @@ import {
   Sparkles,
   Flame,
   RotateCcw,
+  Pencil,
 } from "lucide-react";
 import {
   computeMonthlyReport,
@@ -41,8 +42,9 @@ export function MotherPlanner({ db, onUpdateDb, onClose }: Props) {
   const [view, setView] = useState<"timeline" | "monthly">("timeline");
   const [nowTick, setNowTick] = useState<number>(Date.now());
 
-  // Add new task form
+  // Add / Edit task form state
   const [adding, setAdding] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [newTitle, setNewTitle] = useState("");
   const [newCategory, setNewCategory] = useState<TaskCategory>("Farzand");
   const [newTime, setNewTime] = useState("15:00");
@@ -112,19 +114,49 @@ export function MotherPlanner({ db, onUpdateDb, onClose }: Props) {
     mutateTasks((list) => list.filter((t) => t.id !== taskId));
   };
 
+  const beginEditTask = (task: PlannerTask) => {
+    hapticSelect();
+    setEditingId(task.id);
+    setNewTitle(task.title);
+    setNewCategory(task.category);
+    setNewTime(task.plannedTime);
+    setNewDuration(String(task.durationMin));
+    setAdding(true);
+  };
+
   const handleAddTask = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTitle.trim()) return;
     hapticNotify("success");
-    const item: PlannerTask = {
-      id: `${selectedDate}-${Date.now()}`,
-      title: newTitle.trim(),
-      category: newCategory,
-      plannedTime: newTime || "12:00",
-      durationMin: Math.max(5, parseInt(newDuration, 10) || 15),
-      status: "pending",
-    };
-    mutateTasks((list) => [...list, item].sort((a, b) => a.plannedTime.localeCompare(b.plannedTime)));
+    const parsedDur = Math.max(5, parseInt(newDuration, 10) || 15);
+    if (editingId) {
+      mutateTasks((list) =>
+        list
+          .map((t) =>
+            t.id === editingId
+              ? {
+                  ...t,
+                  title: newTitle.trim(),
+                  category: newCategory,
+                  plannedTime: newTime || t.plannedTime,
+                  durationMin: parsedDur,
+                }
+              : t
+          )
+          .sort((a, b) => a.plannedTime.localeCompare(b.plannedTime))
+      );
+      setEditingId(null);
+    } else {
+      const item: PlannerTask = {
+        id: `${selectedDate}-${Date.now()}`,
+        title: newTitle.trim(),
+        category: newCategory,
+        plannedTime: newTime || "12:00",
+        durationMin: parsedDur,
+        status: "pending",
+      };
+      mutateTasks((list) => [...list, item].sort((a, b) => a.plannedTime.localeCompare(b.plannedTime)));
+    }
     setNewTitle("");
     setAdding(false);
   };
@@ -254,11 +286,19 @@ export function MotherPlanner({ db, onUpdateDb, onClose }: Props) {
                 type="button"
                 onClick={() => {
                   hapticSelect();
-                  setAdding((a) => !a);
+                  if (adding) {
+                    setAdding(false);
+                    setEditingId(null);
+                    setNewTitle("");
+                  } else {
+                    setEditingId(null);
+                    setNewTitle("");
+                    setAdding(true);
+                  }
                 }}
                 className="inline-flex items-center gap-1 rounded-full ink-button px-3.5 py-1.5 text-xs font-bold"
               >
-                <Plus className="w-3.5 h-3.5" /> Vazifa qo‘shish
+                <Plus className="w-3.5 h-3.5" /> {adding ? "Bekor qilish" : "Vazifa qo‘shish"}
               </button>
             </div>
 
@@ -345,7 +385,7 @@ export function MotherPlanner({ db, onUpdateDb, onClose }: Props) {
                   type="submit"
                   className="w-full rounded-full ink-button py-3 font-extrabold active:scale-[0.98] transition"
                 >
-                  Timeline ga qo‘shish
+                  {editingId ? "O‘zgarishlarni saqlash" : "Timeline ga qo‘shish"}
                 </button>
               </form>
             )}
@@ -413,16 +453,28 @@ export function MotherPlanner({ db, onUpdateDb, onClose }: Props) {
                           </h3>
                         </div>
 
-                        <button
-                          type="button"
-                          onClick={() => deleteTask(task.id)}
-                          aria-label="O'chirish"
-                          className={`p-1 opacity-60 hover:opacity-100 ${
-                            isRunning ? "text-white" : "text-[var(--app-muted)]"
-                          }`}
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                        <div className="flex items-center gap-0.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => beginEditTask(task)}
+                            aria-label="Tahrirlash"
+                            className={`p-1 opacity-70 hover:opacity-100 ${
+                              isRunning ? "text-white" : "text-[var(--app-muted)]"
+                            }`}
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => deleteTask(task.id)}
+                            aria-label="O'chirish"
+                            className={`p-1 opacity-70 hover:opacity-100 ${
+                              isRunning ? "text-white" : "text-[var(--app-muted)]"
+                            }`}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </div>
 
                       {/* Exact Timestamp & Live Action Controls */}
