@@ -4,9 +4,7 @@ import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import {
   ShoppingBag,
-  BookOpen,
   Sparkles,
-  Newspaper,
   Heart,
   Plus,
   Check,
@@ -21,9 +19,6 @@ import {
   Play,
   BarChart3,
   Wind,
-  Salad,
-  Brain,
-  Stethoscope,
 } from "lucide-react";
 import { Article, HomeFeed, Product, SegmentOption, UserProfile } from "@/lib/types";
 import { formatUZS } from "@/lib/api";
@@ -39,6 +34,14 @@ import {
 } from "@/lib/plannerStore";
 import { MotherPlanner } from "./MotherPlanner";
 import { SpecialistHub, SpecialistRole } from "./SpecialistHub";
+import {
+  DietologLogo,
+  MotherChildLogo,
+  MuolajaLogo,
+  OnaAiLogo,
+  PsixologLogo,
+  TrendsLogo,
+} from "./FeminineIcons";
 import { TabKey } from "./BottomNav";
 
 interface Props {
@@ -636,7 +639,7 @@ export function HomeTab({
         )}
       </section>
 
-      {/* 6 Sculpted Luminous Hub & Specialist Bento Tiles */}
+      {/* 6 Sculpted Luminous Hub & Specialist Bento Tiles with Bespoke Feminine Logos */}
       <section className="space-y-2.5">
         <div className="grid grid-cols-3 gap-2.5">
           {[
@@ -644,54 +647,48 @@ export function HomeTab({
               key: "ai",
               title: "OnaAI Chat",
               sub: "Aqlli yordamchi",
-              icon: Sparkles,
-              grad: "from-[#f472b6] to-[#db2777]",
-              glow: "bg-pink-500/20",
+              logo: <OnaAiLogo />,
+              glow: "bg-pink-400/20",
               onClick: () => onNavigate("ai"),
             },
             {
               key: "content",
               title: "Ona va bola",
               sub: "Maslahatlar",
-              icon: BookOpen,
-              grad: "from-[#fb923c] to-[#f43f5e]",
-              glow: "bg-rose-400/20",
+              logo: <MotherChildLogo />,
+              glow: "bg-rose-300/20",
               onClick: () => onNavigate("content"),
             },
             {
               key: "news",
               title: "Yangiliklar",
               sub: "Tekshirilgan AI",
-              icon: Newspaper,
-              grad: "from-[#a78bfa] to-[#7c3aed]",
-              glow: "bg-violet-500/20",
+              logo: <TrendsLogo />,
+              glow: "bg-purple-400/20",
               onClick: () => onNavigate("ai"),
             },
             {
               key: "dietolog",
               title: "Dietolog",
               sub: "Ovqatlanish",
-              icon: Salad,
-              grad: "from-[#34d399] to-[#059669]",
-              glow: "bg-emerald-500/20",
+              logo: <DietologLogo />,
+              glow: "bg-emerald-400/18",
               onClick: () => setActiveSpecialist("dietolog"),
             },
             {
               key: "psixolog",
               title: "Psixolog",
               sub: "Ruhiy tayanch",
-              icon: Brain,
-              grad: "from-[#e879f9] to-[#c026d3]",
-              glow: "bg-fuchsia-500/20",
+              logo: <PsixologLogo />,
+              glow: "bg-fuchsia-400/20",
               onClick: () => setActiveSpecialist("psixolog"),
             },
             {
               key: "muolaja",
               title: "Muolaja",
               sub: "Parvarish",
-              icon: Stethoscope,
-              grad: "from-[#38bdf8] to-[#0284c7]",
-              glow: "bg-sky-500/20",
+              logo: <MuolajaLogo />,
+              glow: "bg-sky-300/20",
               onClick: () => setActiveSpecialist("muolaja"),
             },
           ].map((tile) => (
@@ -709,12 +706,8 @@ export function HomeTab({
                 aria-hidden="true"
                 className={`pointer-events-none absolute -right-4 -top-4 h-16 w-16 rounded-full blur-xl opacity-80 transition group-hover:opacity-100 ${tile.glow}`}
               />
-              <div
-                className={`relative flex h-9 w-9 items-center justify-center rounded-2xl bg-gradient-to-br ${tile.grad} text-white shadow-md`}
-              >
-                <tile.icon className="w-4 h-4 stroke-[2.2]" />
-              </div>
-              <div className="relative mt-3 text-[12px] font-extrabold tracking-tight leading-none truncate w-full">
+              <div className="relative">{tile.logo}</div>
+              <div className="relative mt-2.5 text-[12px] font-extrabold tracking-tight leading-none truncate w-full">
                 {tile.title}
               </div>
               <div className="relative mt-1 text-[10px] font-medium text-[var(--app-muted)] truncate w-full">
