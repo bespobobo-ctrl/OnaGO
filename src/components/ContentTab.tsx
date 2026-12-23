@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
-import { BadgeCheck, Calendar, Clock, ExternalLink, Plus, X, BookOpen } from "lucide-react";
+import { useEffect, useState } from "react";
+import { BadgeCheck, Calendar, Clock, ExternalLink, Plus, X, BookOpen, Heart, Sparkles } from "lucide-react";
 import { Article, Product } from "@/lib/types";
 import { formatUZS } from "@/lib/api";
 import { hapticImpact, hapticSelect, openExternalUrl } from "@/lib/telegram";
+import { CommunityPost, loadCommunityState, toggleCommunityPostLike } from "@/lib/communityStore";
 
 interface DevCalendarItem {
   age: string;
@@ -30,8 +31,16 @@ export function ContentTab({
   onAddToCart,
   onOpenProduct,
 }: Props) {
-  const [subTab, setSubTab] = useState<"articles" | "calendar">("articles");
+  const [subTab, setSubTab] = useState<"articles" | "community" | "calendar">("articles");
   const [category, setCategory] = useState<string>("Barchasi");
+  const [communityPosts, setCommunityPosts] = useState<CommunityPost[]>(() => loadCommunityState().posts);
+
+  useEffect(() => {
+    setCommunityPosts(loadCommunityState().posts);
+    const sync = () => setCommunityPosts(loadCommunityState().posts);
+    window.addEventListener("onalar-community-updated", sync);
+    return () => window.removeEventListener("onalar-community-updated", sync);
+  }, []);
 
   const categories = ["Barchasi", ...Array.from(new Set(articles.map((a) => a.category)))];
   const filtered =
@@ -47,20 +56,34 @@ export function ContentTab({
       </div>
 
       {/* Sub-tabs */}
-      <div className="grid grid-cols-2 gap-1.5 rounded-full card-surface p-1">
+      <div className="grid grid-cols-3 gap-1 rounded-full card-surface p-1">
         <button
           type="button"
           onClick={() => {
             hapticSelect();
             setSubTab("articles");
           }}
-          className={`flex items-center justify-center gap-1.5 rounded-full py-2 text-xs font-bold transition ${
+          className={`flex items-center justify-center gap-1 rounded-full py-2 text-[11px] font-bold transition ${
             subTab === "articles"
               ? "bg-[var(--app-ink)] text-[var(--app-ink-contrast)] shadow-sm"
               : "text-[var(--app-muted)]"
           }`}
         >
-          <BookOpen className="w-3.5 h-3.5" /> Maqolalar
+          <BookOpen className="w-3.5 h-3.5" /> Maqola
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            hapticSelect();
+            setSubTab("community");
+          }}
+          className={`flex items-center justify-center gap-1 rounded-full py-2 text-[11px] font-bold transition ${
+            subTab === "community"
+              ? "bg-[var(--app-ink)] text-[var(--app-ink-contrast)] shadow-sm"
+              : "text-[var(--app-muted)]"
+          }`}
+        >
+          <Sparkles className="w-3.5 h-3.5" /> Postlar ({communityPosts.length})
         </button>
         <button
           type="button"
@@ -68,17 +91,77 @@ export function ContentTab({
             hapticSelect();
             setSubTab("calendar");
           }}
-          className={`flex items-center justify-center gap-1.5 rounded-full py-2 text-xs font-bold transition ${
+          className={`flex items-center justify-center gap-1 rounded-full py-2 text-[11px] font-bold transition ${
             subTab === "calendar"
               ? "bg-[var(--app-ink)] text-[var(--app-ink-contrast)] shadow-sm"
               : "text-[var(--app-muted)]"
           }`}
         >
-          <Calendar className="w-3.5 h-3.5" /> Rivojlanish kalendari
+          <Calendar className="w-3.5 h-3.5" /> Kalendar
         </button>
       </div>
 
-      {subTab === "articles" ? (
+      {subTab === "community" ? (
+        <div className="space-y-3">
+          {communityPosts.map((post) => (
+            <article key={post.id} className="card-surface rounded-[24px] p-4 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  {post.authorPhoto ? (
+                    <img
+                      src={post.authorPhoto}
+                      alt={post.authorName}
+                      className="h-9 w-9 rounded-full object-cover shrink-0"
+                    />
+                  ) : (
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full blossom-hero text-xs font-extrabold text-white">
+                      {post.authorName.charAt(0).toUpperCase()}
+                    </div>
+                  )}
+                  <div className="min-w-0">
+                    <div className="text-xs font-extrabold truncate">{post.authorName}</div>
+                    <div className="text-[10px] text-[var(--app-muted)] truncate">
+                      {post.authorNick ? `@${post.authorNick} • ` : ""}
+                      {new Date(post.createdAt).toLocaleDateString("uz-UZ")}
+                    </div>
+                  </div>
+                </div>
+                <span className="rounded-full soft-surface px-2.5 py-0.5 text-[10px] font-bold text-[var(--app-primary)] shrink-0">
+                  {post.category}
+                </span>
+              </div>
+              <h3 className="text-xs font-extrabold leading-snug">{post.title}</h3>
+              <p className="text-[11.5px] leading-relaxed text-[var(--app-muted)] whitespace-pre-line">
+                {post.content}
+              </p>
+              {post.imageUrl && (
+                <img
+                  src={post.imageUrl}
+                  alt={post.title}
+                  className="w-full max-h-56 rounded-2xl object-cover"
+                />
+              )}
+              <div className="pt-1 border-t border-[var(--app-border-subtle)]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    hapticImpact("light");
+                    setCommunityPosts(toggleCommunityPostLike(post.id).posts);
+                  }}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-extrabold transition active:scale-95 ${
+                    post.likedByMe
+                      ? "bg-[var(--app-primary)]/15 text-[var(--app-primary)]"
+                      : "soft-surface text-[var(--app-muted)]"
+                  }`}
+                >
+                  <Heart className={`w-3.5 h-3.5 ${post.likedByMe ? "fill-current" : ""}`} />
+                  <span>Foydali ({post.likes})</span>
+                </button>
+              </div>
+            </article>
+          ))}
+        </div>
+      ) : subTab === "articles" ? (
         <>
           <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
             {categories.map((cat) => (

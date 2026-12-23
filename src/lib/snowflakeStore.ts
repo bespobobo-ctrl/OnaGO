@@ -291,6 +291,20 @@ export function claimDailyCheckin(): {
   return { ok: true, earned, wallet };
 }
 
+export function awardCustomSnowflakes(amount: number, reason: string): SnowflakeWallet {
+  const wallet = loadSnowflakeWallet();
+  wallet.balance += amount;
+  wallet.lifetimeEarned += amount;
+  wallet.history.unshift({
+    id: `quest-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    delta: amount,
+    reason,
+    createdAt: new Date().toISOString(),
+  });
+  saveSnowflakeWallet(wallet);
+  return wallet;
+}
+
 export function awardPlannerCompletionBonus(): { awarded: boolean; wallet: SnowflakeWallet } {
   const wallet = loadSnowflakeWallet();
   const today = todayIsoDate();

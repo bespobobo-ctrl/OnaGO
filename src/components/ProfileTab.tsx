@@ -38,6 +38,7 @@ import {
 import { getVipTier, loadSnowflakeWallet, SnowflakeWallet } from "@/lib/snowflakeStore";
 import { SnowflakeShopModal } from "./SnowflakeShopModal";
 import { ProfileEditModal } from "./ProfileEditModal";
+import { UsefulMotherPanel } from "./UsefulMotherPanel";
 
 interface Props {
   user: UserProfile | null;
@@ -105,7 +106,7 @@ export function ProfileTab({
   onOpenAdmin,
   onLogout,
 }: Props) {
-  const [subTab, setSubTab] = useState<"orders" | "budget" | "settings">("orders");
+  const [subTab, setSubTab] = useState<"useful" | "orders" | "budget" | "settings">("useful");
   const [expandedOrderId, setExpandedOrderId] = useState<number | null>(null);
   const [verifyingPhone, setVerifyingPhone] = useState(false);
   const [manualVerifyOpen, setManualVerifyOpen] = useState(false);
@@ -386,10 +387,11 @@ export function ProfileTab({
         )}
       </section>
 
-      {/* 3 CLEAN SEGMENTED SUB-TABS */}
-      <div className="grid grid-cols-3 gap-1.5 rounded-full card-surface p-1">
+      {/* 4 CLEAN SEGMENTED SUB-TABS */}
+      <div className="grid grid-cols-4 gap-1 rounded-full card-surface p-1">
         {[
-          { id: "orders", label: `Buyurtma (${totalOrdersCount})`, icon: Package },
+          { id: "useful", label: "Foydali", icon: Sparkles },
+          { id: "orders", label: `Xarid (${totalOrdersCount})`, icon: Package },
           { id: "budget", label: "Budjet", icon: Wallet },
           { id: "settings", label: "Sozlama", icon: Settings },
         ].map((t) => (
@@ -398,18 +400,31 @@ export function ProfileTab({
             type="button"
             onClick={() => {
               hapticSelect();
-              setSubTab(t.id as "orders" | "budget" | "settings");
+              setSubTab(t.id as "useful" | "orders" | "budget" | "settings");
             }}
-            className={`flex items-center justify-center gap-1 rounded-full py-2 text-[11px] font-bold transition ${
+            className={`flex items-center justify-center gap-1 rounded-full py-2 text-[10.5px] font-bold transition ${
               subTab === t.id
                 ? "bg-[var(--app-ink)] text-[var(--app-ink-contrast)] shadow-sm"
                 : "text-[var(--app-muted)]"
             }`}
           >
-            <t.icon className="w-3.5 h-3.5" /> {t.label}
+            <t.icon className="w-3 h-3 shrink-0" />
+            <span className="truncate">{t.label}</span>
           </button>
         ))}
       </div>
+
+      {/* SUB-TAB 0: FOYDALI ONA (QUESTS + SNOWFLAKES + ADVICE POSTS) */}
+      {subTab === "useful" && (
+        <UsefulMotherPanel
+          user={user}
+          onOpenEditProfile={() => setEditProfileOpen(true)}
+          onOpenVerifyPhone={() => {
+            setSubTab("settings");
+            handleVerifyViaTelegram();
+          }}
+        />
+      )}
 
       {/* SUB-TAB 1: EXPANDABLE ORDERS (SHOP + QOR PARCHA GIFTS) */}
       {subTab === "orders" && (
