@@ -1,8 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Snowflake } from "lucide-react";
-import { hapticSelect } from "@/lib/telegram";
 
 interface Flake {
   id: number;
@@ -15,7 +13,6 @@ interface Flake {
   isCrystal: boolean;
 }
 
-// Deterministic, lightweight 18-flake set (0 runtime layout cost, pure GPU transform)
 const FLAKES: Flake[] = [
   { id: 1, left: "5%", size: 7, duration: "11s", delay: "-1s", opacity: 0.72, drift: "18px", isCrystal: false },
   { id: 2, left: "12%", size: 12, duration: "15s", delay: "-6s", opacity: 0.55, drift: "-20px", isCrystal: true },
@@ -37,10 +34,7 @@ const FLAKES: Flake[] = [
   { id: 18, left: "37%", size: 6, duration: "12s", delay: "-8.5s", opacity: 0.62, drift: "-14px", isCrystal: false },
 ];
 
-const PREF_KEY = "onalar_winter_fx";
-
-export function WinterAtmosphere() {
-  const [enabled, setEnabled] = useState(true);
+export function WinterAtmosphere({ enabled }: { enabled: boolean }) {
   const [isLowPerf, setIsLowPerf] = useState(false);
 
   useEffect(() => {
@@ -48,69 +42,35 @@ export function WinterAtmosphere() {
       document.documentElement.classList.contains("perf-low") ||
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     setIsLowPerf(low);
-
-    const saved = localStorage.getItem(PREF_KEY);
-    if (saved === "off") setEnabled(false);
   }, []);
 
-  if (isLowPerf) return null;
-
-  const toggle = () => {
-    hapticSelect();
-    setEnabled((prev) => {
-      const next = !prev;
-      localStorage.setItem(PREF_KEY, next ? "on" : "off");
-      return next;
-    });
-  };
+  if (!enabled || isLowPerf) return null;
 
   return (
-    <>
-      {enabled && (
-        <div
-          aria-hidden="true"
-          className="winter-layer pointer-events-none fixed inset-0 z-30 overflow-hidden"
+    <div
+      aria-hidden="true"
+      className="winter-layer pointer-events-none fixed inset-0 z-30 overflow-hidden"
+    >
+      <div className="winter-frost-top absolute inset-x-0 top-0 h-16" />
+      {FLAKES.map((flake) => (
+        <span
+          key={flake.id}
+          className={flake.isCrystal ? "winter-crystal" : "winter-dot"}
+          style={
+            {
+              left: flake.left,
+              width: `${flake.size}px`,
+              height: `${flake.size}px`,
+              opacity: flake.opacity,
+              animationDuration: flake.duration,
+              animationDelay: flake.delay,
+              "--snow-drift": flake.drift,
+            } as React.CSSProperties
+          }
         >
-          {/* Soft frosty top shimmer */}
-          <div className="winter-frost-top absolute inset-x-0 top-0 h-16" />
-
-          {FLAKES.map((flake) => (
-            <span
-              key={flake.id}
-              className={flake.isCrystal ? "winter-crystal" : "winter-dot"}
-              style={
-                {
-                  left: flake.left,
-                  width: `${flake.size}px`,
-                  height: `${flake.size}px`,
-                  opacity: flake.opacity,
-                  animationDuration: flake.duration,
-                  animationDelay: flake.delay,
-                  "--snow-drift": flake.drift,
-                } as React.CSSProperties
-              }
-            >
-              {flake.isCrystal ? "❄" : null}
-            </span>
-          ))}
-        </div>
-      )}
-
-      {/* Subtle floating toggle pill */}
-      <button
-        type="button"
-        onClick={toggle}
-        aria-label={enabled ? "Qishki animatsiyani o'chirish" : "Qishki animatsiyani yoqish"}
-        title={enabled ? "Qorni o'chirish" : "Qorni yoqish"}
-        className={`fixed right-3 top-3 z-40 flex h-8 w-8 items-center justify-center rounded-full card-surface transition active:scale-90 ${
-          enabled ? "text-[var(--app-primary)]" : "text-[var(--app-muted)] opacity-70"
-        }`}
-        style={{
-          top: "calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px) + 10px)",
-        }}
-      >
-        <Snowflake className={`w-4 h-4 ${enabled ? "animate-spin" : ""}`} style={{ animationDuration: "14s" }} />
-      </button>
-    </>
+          {flake.isCrystal ? "❄" : null}
+        </span>
+      ))}
+    </div>
   );
 }

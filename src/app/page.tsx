@@ -55,8 +55,23 @@ export default function SuperAppPage() {
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [selectedArticle, setSelectedArticle] = useState<Article | null>(null);
   const [adminOpen, setAdminOpen] = useState(false);
+  const [winterEnabled, setWinterEnabled] = useState(true);
   const [toast, setToast] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
+
+  useEffect(() => {
+    if (localStorage.getItem("onalar_winter_fx") === "off") {
+      setWinterEnabled(false);
+    }
+  }, []);
+
+  const handleToggleWinter = () => {
+    setWinterEnabled((prev) => {
+      const next = !prev;
+      localStorage.setItem("onalar_winter_fx", next ? "on" : "off");
+      return next;
+    });
+  };
 
   const flashToast = (msg: string) => {
     setToast(msg);
@@ -182,7 +197,7 @@ export default function SuperAppPage() {
 
   return (
     <main className="mx-auto min-h-screen max-w-md relative">
-      <WinterAtmosphere />
+      <WinterAtmosphere enabled={winterEnabled} />
       {toast && (
         <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[60] rounded-full bg-[#22181c] px-4 py-2 text-xs font-bold text-white shadow-xl">
           {toast}
@@ -206,6 +221,12 @@ export default function SuperAppPage() {
       {activeTab === "home" && (
         <HomeTab
           feed={homeFeed}
+          user={user}
+          segments={segments}
+          cartCount={cart.items_count}
+          winterEnabled={winterEnabled}
+          onToggleWinter={handleToggleWinter}
+          onOpenSegmentPicker={() => setShowOnboarding(true)}
           onNavigate={setActiveTab}
           onAddToCart={handleQuickAddToCart}
           onToggleFavorite={handleToggleFavorite}

@@ -15,14 +15,23 @@ import {
   ArrowRight,
   CheckCircle2,
   Circle,
+  Search,
+  Snowflake,
+  Tag,
 } from "lucide-react";
-import { Article, HomeFeed, Product } from "@/lib/types";
+import { Article, HomeFeed, Product, SegmentOption, UserProfile } from "@/lib/types";
 import { formatUZS } from "@/lib/api";
-import { hapticImpact, hapticNotify } from "@/lib/telegram";
+import { hapticImpact, hapticNotify, hapticSelect } from "@/lib/telegram";
 import { TabKey } from "./BottomNav";
 
 interface Props {
   feed: HomeFeed | null;
+  user: UserProfile | null;
+  segments: SegmentOption[];
+  cartCount: number;
+  winterEnabled: boolean;
+  onToggleWinter: () => void;
+  onOpenSegmentPicker: () => void;
   onNavigate: (tab: TabKey) => void;
   onAddToCart: (productId: number) => void;
   onToggleFavorite: (productId: number) => void;
@@ -37,8 +46,29 @@ const DEFAULT_CHECKLIST = [
   { id: "self", label: "O‘zingizga 15 daq dam berish" },
 ];
 
+function getCleanDisplayName(firstName?: string | null): string {
+  if (!firstName) return "Aziz ona";
+  const letters = firstName.match(/[a-zA-Z\u0400-\u04FF]/g);
+  if (!letters || letters.length < 2) return "Aziz ona";
+  return firstName.trim();
+}
+
+function getTimeGreeting(): string {
+  const hour = new Date().getHours();
+  if (hour >= 5 && hour < 12) return "Xayrli tong";
+  if (hour >= 12 && hour < 18) return "Xayrli kun";
+  if (hour >= 18 && hour < 23) return "Xayrli kech";
+  return "Tinch tun";
+}
+
 export function HomeTab({
   feed,
+  user,
+  segments,
+  cartCount,
+  winterEnabled,
+  onToggleWinter,
+  onOpenSegmentPicker,
   onNavigate,
   onAddToCart,
   onToggleFavorite,
@@ -47,6 +77,7 @@ export function HomeTab({
 }: Props) {
   const [copied, setCopied] = useState(false);
   const [checkedIds, setCheckedIds] = useState<string[]>(["water"]);
+  const [quickQuery, setQuickQuery] = useState("");
 
   useEffect(() => {
     const todayKey = `onalar_checklist_${new Date().toISOString().slice(0, 10)}`;
@@ -63,15 +94,24 @@ export function HomeTab({
   if (!feed) {
     return (
       <div className="space-y-4 p-4 animate-pulse">
-        <div className="h-44 rounded-[32px] card-surface" />
+        <div className="h-12 rounded-full card-surface" />
+        <div className="h-11 rounded-full card-surface" />
+        <div className="h-44 rounded-[30px] card-surface" />
         <div className="grid grid-cols-2 gap-3">
           <div className="h-32 rounded-[26px] card-surface" />
           <div className="h-32 rounded-[26px] card-surface" />
         </div>
-        <div className="h-48 rounded-[32px] card-surface" />
       </div>
     );
   }
+
+  const displayName = getCleanDisplayName(user?.first_name);
+  const timeGreeting = getTimeGreeting();
+  const currentSeg = segments.find((s) => s.id === user?.segment);
+  const progressRatio = checkedIds.length / DEFAULT_CHECKLIST.length;
+  const ringRadius = 24;
+  const ringCircumference = 2 * Math.PI * ringRadius;
+  const ringOffset = ringCircumference * (1 - progressRatio);
 
   const copyPromo = () => {
     navigator.clipboard?.writeText(feed.promo.code);
@@ -91,62 +131,204 @@ export function HomeTab({
     });
   };
 
+  const handleQuickSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    hapticImpact("light");
+    if (quickQuery.trim().endsWith("?")) {
+      onNavigate("ai");
+    } else {
+      onNavigate("shop");
+    }
+  };
+
   return (
     <motion.div
-      initial={{ opacity: 0, y: 10 }}
+      initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.28 }}
-      className="space-y-5 px-4 pb-6 pt-3"
+      transition={{ duration: 0.25 }}
+      className="space-y-4 px-4 pb-6 pt-3"
     >
-      {/* Editorial Dreamy Blossom Hero */}
-      <section className="relative overflow-hidden rounded-[32px] blossom-hero p-5 text-white">
-        <div className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full bg-white/25 blur-2xl" />
-        <div className="pointer-events-none absolute -left-8 bottom-0 h-28 w-28 rounded-full bg-pink-200/30 blur-2xl" />
+      {/* LAYER 1: Clean, airy Top App Bar (Zero collisions) */}
+      <header className="flex items-center justify-between gap-3">
+        <button
+          type="button"
+          onClick={() => {
+            hapticSelect();
+            onOpenSegmentPicker();
+          }}
+          className="flex items-center gap-2.5 min-w-0 text-left active:opacity-80 transition"
+        >
+          {user?.photo_url ? (
+            <img
+              src={user.photo_url}
+              alt={displayName}
+              className="h-10 w-10 shrink-0 rounded-full object-cover ring-2 ring-white/80 shadow-sm"
+            />
+          ) : (
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full blossom-hero text-sm font-extrabold text-white ring-2 ring-white/75">
+              {displayName.charAt(0).toUpperCase()}
+            </div>
+          )}
+          <div className="min-w-0">
+            <div className="text-[11px] font-semibold text-[var(--app-muted)] leading-none">
+              {timeGreeting}
+            </div>
+            <div className="mt-0.5 flex items-center gap-1.5">
+              <span className="text-[15px] font-extrabold tracking-tight truncate">
+                {displayName}
+              </span>
+              {currentSeg && (
+                <span className="shrink-0 rounded-full soft-surface px-2 py-0.5 text-[10px] font-bold text-[var(--app-primary)]">
+                  {currentSeg.label.split(" ")[0]}
+                </span>
+              )}
+            </div>
+          </div>
+        </button>
 
-        <div className="relative flex items-center justify-between">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/22 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.14em] backdrop-blur-md">
-            <Sparkles className="w-3 h-3" /> OnaGo • Super App
-          </span>
+        <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
-            onClick={() => onNavigate("ai")}
-            className="flex h-8 w-8 items-center justify-center rounded-full bg-[#1f161a]/80 text-white backdrop-blur-md active:scale-95 transition"
-            aria-label="OnaAI Yordamchi"
+            onClick={onToggleWinter}
+            aria-label={winterEnabled ? "Qorni o'chirish" : "Qorni yoqish"}
+            className={`flex h-9 w-9 items-center justify-center rounded-full card-surface transition active:scale-90 ${
+              winterEnabled ? "text-[var(--app-primary)]" : "text-[var(--app-muted)]"
+            }`}
           >
-            <Sparkles className="w-4 h-4" />
+            <Snowflake
+              className={`w-4 h-4 ${winterEnabled ? "animate-spin" : ""}`}
+              style={{ animationDuration: "14s" }}
+            />
           </button>
-        </div>
 
-        <h1 className="relative mt-3.5 text-[22px] font-extrabold tracking-tight leading-tight">
-          {feed.greeting}
-        </h1>
-        <p className="relative mt-1.5 text-xs leading-relaxed text-white/90 max-w-[90%]">
-          {feed.daily_tip}
-        </p>
-
-        <div className="relative mt-4 flex items-center gap-2.5">
           <button
             type="button"
             onClick={() => {
-              hapticImpact("medium");
+              hapticImpact("light");
               onNavigate("shop");
             }}
-            className="pill-pearl inline-flex items-center gap-2 rounded-full px-4 py-2.5 text-xs font-extrabold active:scale-95 transition"
+            aria-label="Savatcha"
+            className="relative flex h-9 w-9 items-center justify-center rounded-full card-surface text-[var(--app-text)] transition active:scale-90"
           >
-            Do‘konga o‘tish <ArrowRight className="w-3.5 h-3.5" />
+            <ShoppingBag className="w-4 h-4" />
+            {cartCount > 0 && (
+              <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--app-primary)] px-1 text-[9px] font-extrabold text-white">
+                {cartCount}
+              </span>
+            )}
           </button>
-          <button
-            type="button"
-            onClick={copyPromo}
-            className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3.5 py-2.5 text-xs font-bold text-white backdrop-blur-md border border-white/30 active:scale-95 transition"
-          >
-            {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-            {feed.promo.code} (-10%)
-          </button>
+        </div>
+      </header>
+
+      {/* LAYER 2: Unified Super App Search & AI Bar */}
+      <form
+        onSubmit={handleQuickSearch}
+        className="flex items-center gap-2 rounded-full card-surface p-1.5 pl-3.5"
+      >
+        <Search className="w-4 h-4 shrink-0 text-[var(--app-muted)]" />
+        <input
+          type="text"
+          value={quickQuery}
+          onChange={(e) => setQuickQuery(e.target.value)}
+          placeholder="Mahsulot, maslahat yoki OnaAI..."
+          className="flex-1 bg-transparent text-xs outline-none placeholder:text-[var(--app-muted)]"
+        />
+        <button
+          type="button"
+          onClick={() => {
+            hapticImpact("light");
+            onNavigate("ai");
+          }}
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full ink-button active:scale-90 transition"
+          aria-label="OnaAI dan so'rash"
+        >
+          <Sparkles className="w-3.5 h-3.5" />
+        </button>
+      </form>
+
+      {/* LAYER 3: 2026 Editorial Hero Card (Focused, Luminous, Interactive Progress Ring) */}
+      <section className="relative overflow-hidden rounded-[30px] blossom-hero specular-rim p-5 text-white">
+        <div className="pointer-events-none absolute -right-10 -top-10 h-36 w-36 rounded-full bg-white/25 blur-2xl" />
+        <div className="pointer-events-none absolute -left-8 bottom-0 h-28 w-28 rounded-full bg-pink-200/30 blur-2xl" />
+
+        <div className="relative flex items-center justify-between gap-4">
+          <div className="min-w-0 flex-1">
+            <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-white/80">
+              Bugungi fokus
+            </span>
+            <h1 className="mt-1.5 text-[17px] font-extrabold tracking-tight leading-snug">
+              {feed.daily_tip.replace(/[🌷❤️👶🧸🎨📚]/g, "").trim()}
+            </h1>
+            <button
+              type="button"
+              onClick={() => {
+                hapticImpact("medium");
+                onNavigate("shop");
+              }}
+              className="mt-4 pill-pearl inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-extrabold active:scale-95 transition"
+            >
+              Do‘konga o‘tish <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          {/* Animated Circular Habit Ring */}
+          <div className="relative flex h-16 w-16 shrink-0 items-center justify-center">
+            <svg className="h-16 w-16 -rotate-90" viewBox="0 0 60 60">
+              <circle
+                cx="30"
+                cy="30"
+                r={ringRadius}
+                fill="none"
+                stroke="rgba(255,255,255,0.24)"
+                strokeWidth="4.5"
+              />
+              <circle
+                cx="30"
+                cy="30"
+                r={ringRadius}
+                fill="none"
+                stroke="#ffffff"
+                strokeWidth="4.5"
+                strokeLinecap="round"
+                strokeDasharray={ringCircumference}
+                strokeDashoffset={ringOffset}
+                className="transition-all duration-500 ease-out"
+              />
+            </svg>
+            <div className="absolute inset-0 flex flex-col items-center justify-center">
+              <span className="text-xs font-extrabold leading-none">
+                {checkedIds.length}/{DEFAULT_CHECKLIST.length}
+              </span>
+              <span className="text-[9px] text-white/80 mt-0.5">reja</span>
+            </div>
+          </div>
         </div>
       </section>
 
-      {/* Reference-inspired Weekly Cards: "Bugungi reja" + "Haftalik chegirma" */}
+      {/* LAYER 4: Calm Separate Promo Ticket Strip */}
+      <section className="card-surface flex items-center justify-between gap-3 rounded-[22px] px-3.5 py-2.5">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full soft-surface text-[var(--app-primary)]">
+            <Tag className="w-3.5 h-3.5" />
+          </div>
+          <div className="min-w-0">
+            <div className="text-xs font-extrabold truncate">{feed.promo.title}</div>
+            <div className="text-[10px] text-[var(--app-muted)] truncate">
+              300 000 so‘mdan bepul yetkazish
+            </div>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={copyPromo}
+          className="shrink-0 inline-flex items-center gap-1 rounded-full soft-surface px-3 py-1.5 text-[11px] font-extrabold text-[var(--app-primary)] active:scale-95 transition"
+        >
+          {copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+          {feed.promo.code}
+        </button>
+      </section>
+
+      {/* Weekly Checklist + Quick Services */}
       <section className="grid grid-cols-2 gap-3 items-stretch">
         <div className="card-surface rounded-[26px] p-3.5 flex flex-col justify-between">
           <div>
