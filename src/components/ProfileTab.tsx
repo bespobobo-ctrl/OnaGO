@@ -50,6 +50,7 @@ interface Props {
   onBudgetUpdated: () => Promise<void>;
   onOpenAdmin: () => void;
   onLogout: () => void;
+  onNavigateHome?: () => void;
 }
 
 const ORDER_STEPS = [
@@ -105,6 +106,7 @@ export function ProfileTab({
   onBudgetUpdated,
   onOpenAdmin,
   onLogout,
+  onNavigateHome,
 }: Props) {
   const [subTab, setSubTab] = useState<"useful" | "orders" | "budget" | "settings">("useful");
   const [expandedOrderId, setExpandedOrderId] = useState<number | null>(null);
@@ -423,6 +425,7 @@ export function ProfileTab({
             setSubTab("settings");
             handleVerifyViaTelegram();
           }}
+          onNavigateToPlanner={onNavigateHome}
         />
       )}
 

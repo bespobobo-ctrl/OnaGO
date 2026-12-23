@@ -14,6 +14,7 @@ import {
   Award,
   Flame,
   Feather,
+  ChevronRight,
 } from "lucide-react";
 import { UserProfile } from "@/lib/types";
 import {
@@ -21,6 +22,7 @@ import {
   claimMotherQuest,
   COMMUNITY_CATEGORIES,
   CommunityCategory,
+  CommunityPost,
   CommunityState,
   deleteCommunityPost,
   getContributorRank,
@@ -36,6 +38,7 @@ interface Props {
   user: UserProfile;
   onOpenEditProfile: () => void;
   onOpenVerifyPhone: () => void;
+  onNavigateToPlanner?: () => void;
 }
 
 async function compressPostImage(file: File): Promise<string> {
@@ -67,11 +70,19 @@ async function compressPostImage(file: File): Promise<string> {
   });
 }
 
-export function UsefulMotherPanel({ user, onOpenEditProfile, onOpenVerifyPhone }: Props) {
+export function UsefulMotherPanel({
+  user,
+  onOpenEditProfile,
+  onOpenVerifyPhone,
+  onNavigateToPlanner,
+}: Props) {
   const [state, setState] = useState<CommunityState>(() => loadCommunityState());
   const [feedFilter, setFeedFilter] = useState<"all" | "mine">("all");
   const [composerOpen, setComposerOpen] = useState(false);
+  const [allQuestsOpen, setAllQuestsOpen] = useState(false);
+  const [readingPost, setReadingPost] = useState<CommunityPost | null>(null);
   const [rewardBanner, setRewardBanner] = useState("");
+  const postsSectionRef = useRef<HTMLDivElement | null>(null);
 
   // Post composer state
   const fileRef = useRef<HTMLInputElement | null>(null);
@@ -90,11 +101,14 @@ export function UsefulMotherPanel({ user, onOpenEditProfile, onOpenVerifyPhone }
   }, []);
 
   const quests = useMemo(() => buildMotherQuests(state, user), [state, user]);
-  const rank = useMemo(() => getContributorRank(state.impactPoints), [state.impactPoints]);
+  const activeQuests = useMemo(() => quests.filter((q) => !q.isClaimed), [quests]);
+  const claimedCount = quests.length - activeQuests.length;
   const claimableCount = useMemo(
     () => quests.filter((q) => q.isReady && !q.isClaimed).length,
     [quests]
   );
+
+  const rank = useMemo(() => getContributorRank(state.impactPoints), [state.impactPoints]);
   const myPostsCount = useMemo(() => state.posts.filter((p) => p.isMine).length, [state.posts]);
   const visiblePosts = useMemo(
     () => (feedFilter === "mine" ? state.posts.filter((p) => p.isMine) : state.posts),
@@ -103,7 +117,7 @@ export function UsefulMotherPanel({ user, onOpenEditProfile, onOpenVerifyPhone }
 
   const showRewardToast = (msg: string) => {
     setRewardBanner(msg);
-    setTimeout(() => setRewardBanner(""), 3200);
+    setTimeout(() => setRewardBanner(""), 3000);
   };
 
   const handleClaimQuest = (quest: MotherQuest) => {
@@ -113,18 +127,23 @@ export function UsefulMotherPanel({ user, onOpenEditProfile, onOpenVerifyPhone }
       setState(res.state);
       hapticNotify("success");
       fireWinterCelebration();
-      showRewardToast(`Tabriklaymiz! +${res.earned} ❄️ Qor parcha hamyoningizga tushdi!`);
+      showRewardToast(`+${res.earned} Qor parcha hamyoningizga tushdi!`);
     }
   };
 
   const handleQuestAction = (quest: MotherQuest) => {
     hapticSelect();
+    setAllQuestsOpen(false);
     if (quest.id === "first_advice_post") {
       setComposerOpen(true);
     } else if (quest.id === "complete_profile") {
       onOpenEditProfile();
     } else if (quest.id === "verify_telegram_phone") {
       onOpenVerifyPhone();
+    } else if (quest.id === "support_mothers") {
+      postsSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    } else if (quest.id === "planner_task_done") {
+      onNavigateToPlanner?.();
     }
   };
 
@@ -177,19 +196,38 @@ export function UsefulMotherPanel({ user, onOpenEditProfile, onOpenVerifyPhone }
     setComposerOpen(false);
     hapticNotify("success");
     fireWinterCelebration();
-    showRewardToast(`Post joylandi! Foydali maslahatingiz uchun +${res.bonusSnowflakes} ❄️ olindi!`);
+    showRewardToast(`Post joylandi! +${res.bonusSnowflakes} Qor parcha olindi!`);
   };
 
+  const handleToggleLike = (postId: string) => {
+    hapticImpact("light");
+    const nextState = toggleCommunityPostLike(postId);
+    setState(nextState);
+    if (readingPost && readingPost.id === postId) {
+      const refreshed = nextState.posts.find((p) => p.id === postId) || null;
+      setReadingPost(refreshed);
+    }
+  };
+
+  const handleDeletePost = (postId: string) => {
+    hapticImpact("light");
+    const nextState = deleteCommunityPost(postId);
+    setState(nextState);
+    if (readingPost?.id === postId) setReadingPost(null);
+  };
+
+  const carouselQuests = activeQuests.length > 0 ? activeQuests : quests.slice(0, 3);
+
   return (
-    <section className="space-y-4">
-      {/* LIVE REWARD BANNER */}
+    <section className="space-y-3.5">
+      {/* LIVE REWARD TOAST */}
       <AnimatePresence>
         {rewardBanner && (
           <motion.div
             initial={{ opacity: 0, y: -8, scale: 0.97 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -8 }}
-            className="rounded-2xl blossom-hero px-4 py-3 text-xs font-extrabold text-white shadow-lg flex items-center gap-2"
+            className="rounded-2xl blossom-hero px-3.5 py-2.5 text-xs font-extrabold text-white shadow-lg flex items-center gap-2"
           >
             <Snowflake className="w-4 h-4 shrink-0 text-amber-200" />
             <span>{rewardBanner}</span>
@@ -197,116 +235,115 @@ export function UsefulMotherPanel({ user, onOpenEditProfile, onOpenVerifyPhone }
         )}
       </AnimatePresence>
 
-      {/* USEFUL MOTHER STATUS & POST CTA CARD */}
-      <div className="card-surface winter-card-frost rounded-[26px] p-4 space-y-3.5">
-        <div className="flex items-start justify-between gap-2">
-          <div>
-            <div className="inline-flex items-center gap-1 rounded-full soft-surface px-2.5 py-0.5 text-[10px] font-extrabold text-[var(--app-primary)]">
+      {/* COMPACT BENTO: FOYDALI ONA RANK + QUICK POST BUTTON */}
+      <div className="card-surface winter-card-frost rounded-[24px] p-3.5 space-y-2.5">
+        <div className="flex items-center justify-between gap-2.5">
+          <div className="min-w-0">
+            <div className="inline-flex items-center gap-1 text-[10px] font-extrabold text-[var(--app-primary)]">
               <Award className="w-3 h-3" />
               <span>{rank.title}</span>
-            </div>
-            <h2 className="mt-1.5 text-sm font-extrabold">Foydali Ona Missiyalari</h2>
-            <p className="text-[11px] text-[var(--app-muted)]">
-              Vazifalarni bajaring va maslahat ulashib ❄️ Qor parcha yig‘ing
-            </p>
-          </div>
-          <div className="text-right shrink-0">
-            <div className="text-sm font-extrabold text-[var(--app-primary)]">
-              {state.impactPoints} ball
-            </div>
-            <div className="text-[10px] text-[var(--app-muted)]">{myPostsCount} ta post</div>
-          </div>
-        </div>
-
-        {/* Rank Progress Bar */}
-        {rank.nextTitle && rank.nextAt && (
-          <div className="space-y-1">
-            <div className="flex justify-between text-[10px] font-semibold text-[var(--app-muted)]">
-              <span>Keyingi maqom: {rank.nextTitle}</span>
-              <span>
-                {state.impactPoints}/{rank.nextAt} ball
+              <span className="text-[var(--app-muted)] font-semibold">
+                • {state.impactPoints} ball
               </span>
             </div>
-            <div className="h-1.5 w-full overflow-hidden rounded-full soft-surface">
+            <div className="mt-0.5 text-xs font-extrabold truncate">
+              Maslahat ulashing va qor parcha yig‘ing
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              hapticImpact("medium");
+              setComposerOpen(true);
+            }}
+            className="shrink-0 inline-flex items-center gap-1 rounded-full blossom-hero specular-rim px-3 py-2 text-[11px] font-extrabold text-white active:scale-95 transition"
+          >
+            <Feather className="w-3.5 h-3.5" />
+            <span>Post +25</span>
+          </button>
+        </div>
+
+        {rank.nextTitle && rank.nextAt && (
+          <div className="flex items-center gap-2">
+            <div className="h-1.5 flex-1 overflow-hidden rounded-full soft-surface">
               <div
                 className="h-full rounded-full bg-[var(--app-primary)] transition-all duration-500"
                 style={{ width: `${rank.progress}%` }}
               />
             </div>
+            <span className="text-[10px] font-bold text-[var(--app-muted)] shrink-0">
+              {rank.nextTitle} ({state.impactPoints}/{rank.nextAt})
+            </span>
           </div>
         )}
-
-        {/* Primary Post Upload CTA */}
-        <button
-          type="button"
-          onClick={() => {
-            hapticImpact("medium");
-            setComposerOpen(true);
-          }}
-          className="w-full flex items-center justify-center gap-2 rounded-full blossom-hero specular-rim py-3 text-xs font-extrabold text-white active:scale-[0.98] transition"
-        >
-          <Feather className="w-4 h-4" />
-          <span>Foydali maslahat posti yuklash (+25 ❄️)</span>
-        </button>
       </div>
 
-      {/* QUESTS LIST (EARN SNOWFLAKES) */}
-      <div className="card-surface rounded-[26px] p-4 space-y-3">
-        <div className="flex items-center justify-between">
+      {/* COMPACT HORIZONTAL SWIPE QUESTS CAROUSEL */}
+      <div className="space-y-2">
+        <div className="flex items-center justify-between px-0.5">
           <div className="flex items-center gap-1.5">
-            <Flame className="w-4 h-4 text-[var(--app-primary)]" />
+            <Flame className="w-3.5 h-3.5 text-[var(--app-primary)]" />
             <h3 className="text-xs font-extrabold">Qor parcha vazifalari</h3>
-          </div>
-          {claimableCount > 0 && (
-            <span className="rounded-full bg-[var(--app-primary)]/15 px-2.5 py-0.5 text-[10px] font-extrabold text-[var(--app-primary)]">
-              {claimableCount} ta mukofot tayyor
+            <span className="rounded-full soft-surface px-2 py-0.5 text-[10px] font-bold text-[var(--app-muted)]">
+              {claimedCount}/{quests.length}
             </span>
-          )}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              hapticSelect();
+              setAllQuestsOpen(true);
+            }}
+            className="inline-flex items-center gap-0.5 text-[11px] font-extrabold text-[var(--app-primary)] active:scale-95 transition"
+          >
+            <span>{claimableCount > 0 ? `${claimableCount} tayyor` : "Barchasi"}</span>
+            <ChevronRight className="w-3.5 h-3.5" />
+          </button>
         </div>
 
-        <div className="space-y-2.5">
-          {quests.map((q) => (
+        <div className="flex gap-2.5 overflow-x-auto no-scrollbar snap-x snap-mandatory pb-1 -mx-4 px-4">
+          {carouselQuests.map((q) => (
             <div
               key={q.id}
-              className={`rounded-2xl p-3 flex items-center justify-between gap-2.5 transition ${
-                q.isReady && !q.isClaimed
-                  ? "soft-surface ring-1 ring-[var(--app-primary)]/35"
-                  : "soft-surface opacity-90"
+              className={`snap-start shrink-0 w-[216px] card-surface rounded-[22px] p-3 flex flex-col justify-between gap-2.5 ${
+                q.isReady && !q.isClaimed ? "ring-1 ring-[var(--app-primary)]/45" : ""
               }`}
             >
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5">
-                  <span className="text-xs font-extrabold truncate">{q.title}</span>
+              <div className="space-y-1">
+                <div className="flex items-center justify-between">
+                  <span className="inline-flex items-center gap-1 rounded-full soft-surface px-2 py-0.5 text-[10px] font-extrabold text-[var(--app-primary)]">
+                    <Snowflake className="w-3 h-3" /> +{q.rewardSnowflakes}
+                  </span>
+                  <span className="text-[10px] font-semibold text-[var(--app-muted)]">
+                    {q.progressText}
+                  </span>
                 </div>
-                <div className="text-[10.5px] text-[var(--app-muted)] line-clamp-1">
-                  {q.subtitle}
-                </div>
-                <div className="mt-1 inline-flex items-center gap-1.5 text-[10px] font-bold text-[var(--app-muted)]">
-                  <span className="text-[var(--app-primary)]">+{q.rewardSnowflakes} ❄️</span>
-                  <span>•</span>
-                  <span>{q.progressText}</span>
+                <div className="text-xs font-extrabold leading-snug line-clamp-2 pt-0.5">
+                  {q.title}
                 </div>
               </div>
 
               {q.isClaimed ? (
-                <span className="inline-flex items-center gap-1 rounded-full bg-[var(--app-sage)]/15 px-2.5 py-1 text-[10px] font-extrabold text-[var(--app-sage)] shrink-0">
-                  <CheckCircle2 className="w-3 h-3" /> Olindi
-                </span>
+                <div className="inline-flex items-center justify-center gap-1 rounded-full bg-[var(--app-sage)]/15 py-1.5 text-[10.5px] font-extrabold text-[var(--app-sage)]">
+                  <CheckCircle2 className="w-3.5 h-3.5" /> Olindi
+                </div>
               ) : q.isReady ? (
                 <button
                   type="button"
                   onClick={() => handleClaimQuest(q)}
-                  className="rounded-full ink-button px-3 py-1.5 text-[10.5px] font-extrabold shrink-0 active:scale-95 transition"
+                  className="w-full rounded-full ink-button py-1.5 text-[10.5px] font-extrabold active:scale-95 transition"
                 >
-                  +{q.rewardSnowflakes} ❄️ Olish
+                  +{q.rewardSnowflakes} Qor olish
                 </button>
               ) : (
                 <button
                   type="button"
                   onClick={() => handleQuestAction(q)}
-                  className="rounded-full card-surface px-2.5 py-1.5 text-[10px] font-bold text-[var(--app-muted)] shrink-0 active:scale-95 transition"
+                  className="w-full rounded-full soft-surface py-1.5 text-[10.5px] font-extrabold text-[var(--app-ink)] active:scale-95 transition"
                 >
-                  Bajarish
+                  Bajarish →
                 </button>
               )}
             </div>
@@ -314,13 +351,14 @@ export function UsefulMotherPanel({ user, onOpenEditProfile, onOpenVerifyPhone }
         </div>
       </div>
 
-      {/* COMMUNITY ADVICE POSTS FEED */}
-      <div className="space-y-3">
-        <div className="flex items-center justify-between">
+      {/* COMPACT HORIZONTAL SWIPE POSTS CAROUSEL */}
+      <div ref={postsSectionRef} className="space-y-2">
+        <div className="flex items-center justify-between px-0.5">
           <div className="flex items-center gap-1.5">
-            <Sparkles className="w-4 h-4 text-[var(--app-primary)]" />
-            <h3 className="text-xs font-extrabold">Onalar tajribasi va postlar</h3>
+            <Sparkles className="w-3.5 h-3.5 text-[var(--app-primary)]" />
+            <h3 className="text-xs font-extrabold">Onalar tajribasi</h3>
           </div>
+
           <div className="inline-flex rounded-full card-surface p-0.5 text-[10px] font-extrabold">
             <button
               type="button"
@@ -328,7 +366,7 @@ export function UsefulMotherPanel({ user, onOpenEditProfile, onOpenVerifyPhone }
                 hapticSelect();
                 setFeedFilter("all");
               }}
-              className={`rounded-full px-2.5 py-1 transition ${
+              className={`rounded-full px-2.5 py-0.5 transition ${
                 feedFilter === "all"
                   ? "bg-[var(--app-ink)] text-[var(--app-ink-contrast)]"
                   : "text-[var(--app-muted)]"
@@ -342,7 +380,7 @@ export function UsefulMotherPanel({ user, onOpenEditProfile, onOpenVerifyPhone }
                 hapticSelect();
                 setFeedFilter("mine");
               }}
-              className={`rounded-full px-2.5 py-1 transition ${
+              className={`rounded-full px-2.5 py-0.5 transition ${
                 feedFilter === "mine"
                   ? "bg-[var(--app-ink)] text-[var(--app-ink-contrast)]"
                   : "text-[var(--app-muted)]"
@@ -354,100 +392,270 @@ export function UsefulMotherPanel({ user, onOpenEditProfile, onOpenVerifyPhone }
         </div>
 
         {visiblePosts.length === 0 ? (
-          <div className="card-surface rounded-[24px] p-6 text-center space-y-2">
-            <div className="text-2xl">🌷</div>
-            <div className="text-xs font-extrabold">Hali post joylamadingiz</div>
-            <p className="text-[11px] text-[var(--app-muted)]">
-              Ilk foydali maslahatingizni yozing va +25 ❄️ Qor parcha oling!
-            </p>
+          <div className="card-surface rounded-[22px] p-4 flex items-center justify-between gap-3">
+            <div>
+              <div className="text-xs font-extrabold">Hali post joylamadingiz</div>
+              <div className="text-[10.5px] text-[var(--app-muted)]">
+                Ilk maslahatingiz uchun +25 Qor parcha oling
+              </div>
+            </div>
             <button
               type="button"
               onClick={() => setComposerOpen(true)}
-              className="mt-1 inline-flex items-center gap-1 rounded-full ink-button px-4 py-2 text-[11px] font-extrabold"
+              className="shrink-0 inline-flex items-center gap-1 rounded-full ink-button px-3.5 py-2 text-[11px] font-extrabold"
             >
-              <Plus className="w-3.5 h-3.5" /> Post yozish
+              <Plus className="w-3.5 h-3.5" /> Yozish
             </button>
           </div>
         ) : (
-          <div className="space-y-3">
+          <div className="flex gap-2.5 overflow-x-auto no-scrollbar snap-x snap-mandatory pb-1 -mx-4 px-4">
             {visiblePosts.map((post) => (
-              <article key={post.id} className="card-surface rounded-[24px] p-4 space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    {post.authorPhoto ? (
-                      <img
-                        src={post.authorPhoto}
-                        alt={post.authorName}
-                        className="h-9 w-9 rounded-full object-cover shrink-0"
-                      />
-                    ) : (
-                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full blossom-hero text-xs font-extrabold text-white">
-                        {post.authorName.charAt(0).toUpperCase()}
-                      </div>
-                    )}
-                    <div className="min-w-0">
-                      <div className="text-xs font-extrabold truncate">{post.authorName}</div>
-                      <div className="text-[10px] text-[var(--app-muted)] truncate">
-                        {post.authorNick ? `@${post.authorNick} • ` : ""}
-                        {new Date(post.createdAt).toLocaleDateString("uz-UZ")}
+              <article
+                key={post.id}
+                className="snap-start shrink-0 w-[262px] card-surface rounded-[24px] p-3.5 flex flex-col justify-between gap-2.5"
+              >
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => {
+                    hapticSelect();
+                    setReadingPost(post);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") setReadingPost(post);
+                  }}
+                  className="space-y-2 text-left cursor-pointer"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      {post.authorPhoto ? (
+                        <img
+                          src={post.authorPhoto}
+                          alt={post.authorName}
+                          className="h-7 w-7 rounded-full object-cover shrink-0"
+                        />
+                      ) : (
+                        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full blossom-hero text-[10px] font-extrabold text-white">
+                          {post.authorName.charAt(0).toUpperCase()}
+                        </div>
+                      )}
+                      <div className="min-w-0">
+                        <div className="text-[11px] font-extrabold truncate">{post.authorName}</div>
+                        <div className="text-[9.5px] text-[var(--app-muted)] truncate">
+                          {post.authorNick ? `@${post.authorNick}` : "OnaGo a’zosi"}
+                        </div>
                       </div>
                     </div>
+                    <span className="rounded-full soft-surface px-2 py-0.5 text-[9.5px] font-bold text-[var(--app-primary)] shrink-0">
+                      {post.category}
+                    </span>
                   </div>
 
-                  <span className="rounded-full soft-surface px-2.5 py-0.5 text-[10px] font-bold text-[var(--app-primary)] shrink-0">
-                    {post.category}
-                  </span>
+                  {post.imageUrl && (
+                    <img
+                      src={post.imageUrl}
+                      alt={post.title}
+                      className="w-full h-24 rounded-xl object-cover"
+                    />
+                  )}
+
+                  <h4 className="text-xs font-extrabold leading-snug line-clamp-2">{post.title}</h4>
+                  <p className="text-[11px] leading-relaxed text-[var(--app-muted)] line-clamp-2">
+                    {post.content}
+                  </p>
                 </div>
 
-                <h4 className="text-xs font-extrabold leading-snug">{post.title}</h4>
-                <p className="text-[11.5px] leading-relaxed text-[var(--app-muted)] whitespace-pre-line">
-                  {post.content}
-                </p>
-
-                {post.imageUrl && (
-                  <img
-                    src={post.imageUrl}
-                    alt={post.title}
-                    className="w-full max-h-56 rounded-2xl object-cover"
-                  />
-                )}
-
-                <div className="flex items-center justify-between pt-1 border-t border-[var(--app-border-subtle)]">
+                <div className="flex items-center justify-between pt-2 border-t border-[var(--app-border-subtle)]">
                   <button
                     type="button"
-                    onClick={() => {
-                      hapticImpact("light");
-                      setState(toggleCommunityPostLike(post.id));
-                    }}
-                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-extrabold transition active:scale-95 ${
+                    onClick={() => handleToggleLike(post.id)}
+                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10.5px] font-extrabold transition active:scale-95 ${
                       post.likedByMe
                         ? "bg-[var(--app-primary)]/15 text-[var(--app-primary)]"
                         : "soft-surface text-[var(--app-muted)]"
                     }`}
                   >
-                    <Heart className={`w-3.5 h-3.5 ${post.likedByMe ? "fill-current" : ""}`} />
-                    <span>Foydali ({post.likes})</span>
+                    <Heart className={`w-3 h-3 ${post.likedByMe ? "fill-current" : ""}`} />
+                    <span>{post.likes}</span>
                   </button>
 
-                  {post.isMine && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        hapticImpact("light");
-                        setState(deleteCommunityPost(post.id));
-                      }}
-                      aria-label="Postni o‘chirish"
-                      className="inline-flex items-center gap-1 text-[10.5px] font-bold text-[var(--app-muted)] hover:text-red-400 px-2 py-1"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" /> O‘chirish
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      hapticSelect();
+                      setReadingPost(post);
+                    }}
+                    className="text-[10.5px] font-extrabold text-[var(--app-primary)]"
+                  >
+                    O‘qish →
+                  </button>
                 </div>
               </article>
             ))}
           </div>
         )}
       </div>
+
+      {/* ALL QUESTS BOTTOM SHEET */}
+      <AnimatePresence>
+        {allQuestsOpen && (
+          <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 backdrop-blur-sm p-3">
+            <motion.div
+              initial={{ y: 40, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              exit={{ y: 40, opacity: 0 }}
+              className="w-full max-w-md max-h-[85vh] overflow-y-auto auth-glass-shell winter-card-frost rounded-[30px] p-5 space-y-3"
+            >
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="text-base font-extrabold">Barcha vazifalar</h2>
+                  <p className="text-[11px] text-[var(--app-muted)]">
+                    {claimedCount} / {quests.length} bajarildi • Qor parcha yig‘ing
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setAllQuestsOpen(false)}
+                  aria-label="Yopish"
+                  className="flex h-8 w-8 items-center justify-center rounded-full soft-surface text-[var(--app-muted)]"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="space-y-2">
+                {quests.map((q) => (
+                  <div
+                    key={q.id}
+                    className="rounded-2xl soft-surface p-3 flex items-center justify-between gap-2.5"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="text-xs font-extrabold truncate">{q.title}</div>
+                      <div className="mt-0.5 flex items-center gap-1.5 text-[10px] font-bold text-[var(--app-muted)]">
+                        <span className="inline-flex items-center gap-0.5 text-[var(--app-primary)]">
+                          <Snowflake className="w-3 h-3" /> +{q.rewardSnowflakes}
+                        </span>
+                        <span>•</span>
+                        <span>{q.progressText}</span>
+                      </div>
+                    </div>
+
+                    {q.isClaimed ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-[var(--app-sage)]/15 px-2.5 py-1 text-[10px] font-extrabold text-[var(--app-sage)] shrink-0">
+                        <CheckCircle2 className="w-3 h-3" /> Olindi
+                      </span>
+                    ) : q.isReady ? (
+                      <button
+                        type="button"
+                        onClick={() => handleClaimQuest(q)}
+                        className="rounded-full ink-button px-3 py-1.5 text-[10.5px] font-extrabold shrink-0"
+                      >
+                        +{q.rewardSnowflakes} Olish
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => handleQuestAction(q)}
+                        className="rounded-full card-surface px-2.5 py-1.5 text-[10px] font-bold text-[var(--app-muted)] shrink-0"
+                      >
+                        Bajarish
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* POST READER SHEET */}
+      <AnimatePresence>
+        {readingPost && (
+          <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 backdrop-blur-sm p-3">
+            <motion.div
+              initial={{ y: 40, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              exit={{ y: 40, opacity: 0 }}
+              className="w-full max-w-md max-h-[88vh] overflow-y-auto auth-glass-shell winter-card-frost rounded-[30px] p-5 space-y-3.5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  {readingPost.authorPhoto ? (
+                    <img
+                      src={readingPost.authorPhoto}
+                      alt={readingPost.authorName}
+                      className="h-9 w-9 rounded-full object-cover shrink-0"
+                    />
+                  ) : (
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full blossom-hero text-xs font-extrabold text-white">
+                      {readingPost.authorName.charAt(0).toUpperCase()}
+                    </div>
+                  )}
+                  <div className="min-w-0">
+                    <div className="text-xs font-extrabold truncate">{readingPost.authorName}</div>
+                    <div className="text-[10px] text-[var(--app-muted)] truncate">
+                      {readingPost.authorNick ? `@${readingPost.authorNick} • ` : ""}
+                      {new Date(readingPost.createdAt).toLocaleDateString("uz-UZ")}
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setReadingPost(null)}
+                  aria-label="Yopish"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full soft-surface text-[var(--app-muted)]"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <span className="inline-block rounded-full soft-surface px-2.5 py-0.5 text-[10px] font-extrabold text-[var(--app-primary)]">
+                {readingPost.category}
+              </span>
+
+              <h3 className="text-sm font-extrabold leading-snug">{readingPost.title}</h3>
+
+              {readingPost.imageUrl && (
+                <img
+                  src={readingPost.imageUrl}
+                  alt={readingPost.title}
+                  className="w-full max-h-60 rounded-2xl object-cover"
+                />
+              )}
+
+              <p className="text-xs leading-relaxed text-[var(--app-muted)] whitespace-pre-line">
+                {readingPost.content}
+              </p>
+
+              <div className="flex items-center justify-between pt-2 border-t border-[var(--app-border-subtle)]">
+                <button
+                  type="button"
+                  onClick={() => handleToggleLike(readingPost.id)}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-extrabold transition active:scale-95 ${
+                    readingPost.likedByMe
+                      ? "bg-[var(--app-primary)]/15 text-[var(--app-primary)]"
+                      : "soft-surface text-[var(--app-muted)]"
+                  }`}
+                >
+                  <Heart className={`w-3.5 h-3.5 ${readingPost.likedByMe ? "fill-current" : ""}`} />
+                  <span>Foydali ({readingPost.likes})</span>
+                </button>
+
+                {readingPost.isMine && (
+                  <button
+                    type="button"
+                    onClick={() => handleDeletePost(readingPost.id)}
+                    className="inline-flex items-center gap-1 text-xs font-bold text-red-400 px-2 py-1"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" /> O‘chirish
+                  </button>
+                )}
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
 
       {/* POST COMPOSER MODAL */}
       <AnimatePresence>
@@ -463,7 +671,7 @@ export function UsefulMotherPanel({ user, onOpenEditProfile, onOpenVerifyPhone }
                 <div>
                   <h2 className="text-base font-extrabold">Foydali maslahat posti</h2>
                   <p className="text-[11px] text-[var(--app-muted)]">
-                    Tajribangizni ulashing va +25 ❄️ Qor parcha oling
+                    Tajribangizni ulashing va +25 Qor parcha oling
                   </p>
                 </div>
                 <button
@@ -477,7 +685,6 @@ export function UsefulMotherPanel({ user, onOpenEditProfile, onOpenVerifyPhone }
               </div>
 
               <form onSubmit={handlePublishPost} noValidate className="space-y-3">
-                {/* Category Chips */}
                 <div className="space-y-1.5">
                   <div className="text-[11px] font-bold text-[var(--app-muted)]">Mavzu</div>
                   <div className="flex flex-wrap gap-1.5">
@@ -501,7 +708,6 @@ export function UsefulMotherPanel({ user, onOpenEditProfile, onOpenVerifyPhone }
                   </div>
                 </div>
 
-                {/* Title */}
                 <div className="auth-input-glass rounded-2xl">
                   <input
                     value={title}
@@ -511,7 +717,6 @@ export function UsefulMotherPanel({ user, onOpenEditProfile, onOpenVerifyPhone }
                   />
                 </div>
 
-                {/* Content */}
                 <div className="auth-input-glass rounded-2xl">
                   <textarea
                     rows={4}
@@ -522,7 +727,6 @@ export function UsefulMotherPanel({ user, onOpenEditProfile, onOpenVerifyPhone }
                   />
                 </div>
 
-                {/* Optional Photo Upload */}
                 <input
                   ref={fileRef}
                   type="file"
@@ -578,7 +782,7 @@ export function UsefulMotherPanel({ user, onOpenEditProfile, onOpenVerifyPhone }
                     disabled={uploadingImg}
                     className="flex-[1.6] rounded-full blossom-hero specular-rim py-3 text-xs font-extrabold text-white active:scale-95 transition"
                   >
-                    Joylashtirish (+25 ❄️)
+                    Joylashtirish (+25 Qor)
                   </button>
                 </div>
               </form>

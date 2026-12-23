@@ -348,6 +348,7 @@ export default function SuperAppPage() {
           }}
           onOpenAdmin={() => setAdminOpen(true)}
           onLogout={handleLogout}
+          onNavigateHome={() => setActiveTab("home")}
         />
       )}
 
