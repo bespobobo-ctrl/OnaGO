@@ -121,6 +121,7 @@ export function ShopTab({
   const [ageSegmentFilter, setAgeSegmentFilter] = useState<string>("all");
   const [filterOpen, setFilterOpen] = useState(false);
   const [spotlightIndex, setSpotlightIndex] = useState(0);
+  const [spotlightDir, setSpotlightDir] = useState(1);
   const [selectedVariant, setSelectedVariant] = useState<string>("");
   const [cartOpen, setCartOpen] = useState(false);
   const [mapOpen, setMapOpen] = useState(false);
@@ -220,6 +221,13 @@ export function ShopTab({
   ]);
 
   const spotlightProduct = hitProducts[spotlightIndex % Math.max(1, hitProducts.length)] || products[0];
+
+  const stepSpotlight = (dir: 1 | -1) => {
+    if (hitProducts.length <= 1) return;
+    hapticSelect();
+    setSpotlightDir(dir);
+    setSpotlightIndex((prev) => (prev + dir + hitProducts.length) % hitProducts.length);
+  };
 
   const getQtyInCart = (productId: number) =>
     cart.items.find((i) => i.product_id === productId)?.quantity || 0;
@@ -482,93 +490,148 @@ export function ShopTab({
         )}
       </div>
 
-      {/* 3D INTERACTIVE SPOTLIGHT SHOWCASE (Captivates users immediately on entering Shop!) */}
+      {/* 3D SWIPEABLE STACK SPOTLIGHT (Swipe sideways: new glides in, old tucks underneath!) */}
       {!search && !activeCategory && activeFiltersCount === 0 && spotlightProduct && (
-        <section className="relative overflow-hidden rounded-[32px] blossom-hero specular-rim p-4 text-white">
-          <div className="pointer-events-none absolute -right-12 -top-12 h-40 w-40 rounded-full bg-white/25 blur-2xl" />
-          <div className="pointer-events-none absolute -left-10 bottom-0 h-32 w-32 rounded-full bg-pink-200/30 blur-2xl" />
+        <section className="relative pb-2.5 select-none touch-pan-y">
+          {/* Peeking tucked card layer underneath for true 3D deck depth */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-3 bottom-0 top-3 rounded-[30px] bg-gradient-to-br from-[#d45b84]/45 to-[#9e355a]/45 backdrop-blur-md border border-white/15"
+          />
 
-          <div className="relative flex items-center justify-between gap-3">
-            <div className="min-w-0 flex-1 space-y-2">
-              <span className="inline-flex items-center gap-1 rounded-full bg-white/20 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider backdrop-blur-md">
-                <Sparkles className="w-3 h-3" /> 3D Vitrina • Xit
-              </span>
-              <h2 className="text-base font-extrabold leading-snug line-clamp-2">
-                {spotlightProduct.title}
-              </h2>
-              <div className="flex items-baseline gap-2">
-                <span className="text-base font-extrabold">
-                  {formatUZS(spotlightProduct.price_uzs)}
-                </span>
-                {spotlightProduct.old_price_uzs && (
-                  <span className="text-[11px] text-white/70 line-through">
-                    {formatUZS(spotlightProduct.old_price_uzs)}
-                  </span>
-                )}
-              </div>
-              <div className="flex items-center gap-2 pt-0.5">
-                <button
-                  type="button"
-                  onClick={() => openProductDetail(spotlightProduct)}
-                  className="pill-pearl inline-flex items-center gap-1 rounded-full px-3.5 py-1.5 text-[11px] font-extrabold active:scale-95 transition"
-                >
-                  Ko‘rish <ArrowRight className="w-3 h-3" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    hapticSelect();
-                    setSpotlightIndex((i) => (i + 1) % Math.max(1, hitProducts.length));
-                  }}
-                  className="rounded-full bg-white/18 px-3 py-1.5 text-[11px] font-bold text-white backdrop-blur-md active:scale-95 transition"
-                >
-                  Keyingi ↻
-                </button>
-              </div>
-            </div>
-
-            {/* 3D Floating Perspective Product Stage */}
-            <div className="shop-3d-stage shrink-0">
+          <div className="relative overflow-hidden rounded-[32px]">
+            <AnimatePresence mode="popLayout" initial={false} custom={spotlightDir}>
               <motion.div
                 key={spotlightProduct.id}
-                initial={{ opacity: 0, rotateY: -22, scale: 0.9 }}
-                animate={{ opacity: 1, rotateY: 0, scale: 1 }}
-                transition={{ type: "spring", stiffness: 260, damping: 20 }}
-                onClick={() => openProductDetail(spotlightProduct)}
-                className="shop-3d-card relative h-32 w-32 cursor-pointer rounded-[24px] p-1 bg-white/25 backdrop-blur-md shadow-[0_22px_36px_-10px_rgba(31,22,26,0.5)] border border-white/40"
-              >
-                <img
-                  src={spotlightProduct.image_url}
-                  alt={spotlightProduct.title}
-                  className="h-full w-full rounded-[20px] object-cover"
-                />
-                {spotlightProduct.discount_percent > 0 && (
-                  <span className="absolute -right-2 -top-2 rounded-full bg-[#1f161a] px-2 py-0.5 text-[10px] font-extrabold text-white shadow-lg">
-                    -{spotlightProduct.discount_percent}%
-                  </span>
-                )}
-              </motion.div>
-            </div>
-          </div>
-
-          {/* 3D Stage Dots */}
-          <div className="relative mt-3 flex items-center justify-center gap-1.5">
-            {hitProducts.map((hp, idx) => (
-              <button
-                key={hp.id}
-                type="button"
-                aria-label={`Vitrina ${idx + 1}`}
-                onClick={() => {
-                  hapticSelect();
-                  setSpotlightIndex(idx);
+                custom={spotlightDir}
+                drag="x"
+                dragConstraints={{ left: 0, right: 0 }}
+                dragElastic={0.35}
+                onDragEnd={(_, info) => {
+                  if (info.offset.x < -45 || info.velocity.x < -300) {
+                    stepSpotlight(1);
+                  } else if (info.offset.x > 45 || info.velocity.x > 300) {
+                    stepSpotlight(-1);
+                  }
                 }}
-                className={`h-1.5 rounded-full transition-all ${
-                  spotlightIndex % hitProducts.length === idx
-                    ? "w-5 bg-white"
-                    : "w-1.5 bg-white/40"
-                }`}
-              />
-            ))}
+                variants={{
+                  enter: (dir: number) => ({
+                    x: dir > 0 ? 110 : -110,
+                    y: -6,
+                    scale: 0.96,
+                    opacity: 0,
+                    rotateY: dir > 0 ? 12 : -12,
+                  }),
+                  center: {
+                    x: 0,
+                    y: 0,
+                    scale: 1,
+                    opacity: 1,
+                    rotateY: 0,
+                    zIndex: 2,
+                  },
+                  exit: (dir: number) => ({
+                    x: dir > 0 ? -36 : 36,
+                    y: 28,
+                    scale: 0.86,
+                    opacity: 0,
+                    rotateY: dir > 0 ? -10 : 10,
+                    zIndex: 1,
+                  }),
+                }}
+                initial="enter"
+                animate="center"
+                exit="exit"
+                transition={{ type: "spring", stiffness: 320, damping: 28 }}
+                className="relative overflow-hidden rounded-[32px] blossom-hero specular-rim p-4 text-white cursor-grab active:cursor-grabbing"
+              >
+                <div className="pointer-events-none absolute -right-12 -top-12 h-40 w-40 rounded-full bg-white/25 blur-2xl" />
+                <div className="pointer-events-none absolute -left-10 bottom-0 h-32 w-32 rounded-full bg-pink-200/30 blur-2xl" />
+
+                <div className="relative flex items-center justify-between gap-3">
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <div className="flex items-center gap-1.5">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-white/20 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider backdrop-blur-md">
+                        <Sparkles className="w-3 h-3" /> 3D Vitrina • Xit
+                      </span>
+                    </div>
+                    <h2 className="text-[15px] font-extrabold leading-snug line-clamp-2">
+                      {spotlightProduct.title}
+                    </h2>
+                    <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                      <span className="text-base font-extrabold whitespace-nowrap">
+                        {formatUZS(spotlightProduct.price_uzs)}
+                      </span>
+                      {spotlightProduct.old_price_uzs && (
+                        <span className="text-[11px] text-white/70 line-through whitespace-nowrap">
+                          {formatUZS(spotlightProduct.old_price_uzs)}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2 pt-0.5">
+                      <button
+                        type="button"
+                        onClick={() => openProductDetail(spotlightProduct)}
+                        className="pill-pearl inline-flex items-center gap-1 rounded-full px-3.5 py-1.5 text-[11px] font-extrabold active:scale-95 transition"
+                      >
+                        Ko‘rish <ArrowRight className="w-3 h-3" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => stepSpotlight(1)}
+                        className="rounded-full bg-white/18 px-3 py-1.5 text-[11px] font-bold text-white backdrop-blur-md active:scale-95 transition"
+                      >
+                        Keyingi ↻
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* 3D Floating Perspective Product Stage */}
+                  <div className="shop-3d-stage shrink-0">
+                    <div
+                      onClick={() => openProductDetail(spotlightProduct)}
+                      className="shop-3d-card relative h-32 w-32 cursor-pointer rounded-[24px] p-1 bg-white/25 backdrop-blur-md shadow-[0_22px_36px_-10px_rgba(31,22,26,0.5)] border border-white/40"
+                    >
+                      <img
+                        src={spotlightProduct.image_url}
+                        alt={spotlightProduct.title}
+                        draggable={false}
+                        className="h-full w-full rounded-[20px] object-cover pointer-events-none"
+                      />
+                      {spotlightProduct.discount_percent > 0 && (
+                        <span className="absolute -right-2 -top-2 rounded-full bg-[#1f161a] px-2 py-0.5 text-[10px] font-extrabold text-white shadow-lg">
+                          -{spotlightProduct.discount_percent}%
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Swipe Indicator + Dots */}
+                <div className="relative mt-3 flex items-center justify-between">
+                  <span className="text-[9px] font-semibold text-white/70">← Yonboshga suring →</span>
+                  <div className="flex items-center gap-1.5">
+                    {hitProducts.map((hp, idx) => (
+                      <button
+                        key={hp.id}
+                        type="button"
+                        aria-label={`Vitrina ${idx + 1}`}
+                        onClick={() => {
+                          hapticSelect();
+                          setSpotlightDir(idx >= spotlightIndex ? 1 : -1);
+                          setSpotlightIndex(idx);
+                        }}
+                        className={`h-1.5 rounded-full transition-all ${
+                          spotlightIndex % hitProducts.length === idx
+                            ? "w-5 bg-white"
+                            : "w-1.5 bg-white/40"
+                        }`}
+                      />
+                    ))}
+                  </div>
+                </div>
+              </motion.div>
+            </AnimatePresence>
           </div>
         </section>
       )}
