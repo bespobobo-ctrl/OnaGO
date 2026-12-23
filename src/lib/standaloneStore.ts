@@ -1,4 +1,5 @@
-import { getTelegramWebApp } from "./telegram";
+import { getTelegramWebApp, normalizeUzPhone } from "./telegram";
+import { markLocalPhoneVerified, registerLocalAccount, verifyLocalAccount } from "./authStore";
 import {
   AIChatMessage,
   AINews,
@@ -430,6 +431,10 @@ function loadState(): LocalState {
       last_name: tgUser?.last_name || null,
       username: tgUser?.username || null,
       photo_url: tgUser?.photo_url || null,
+      login: null,
+      phone_number: null,
+      is_phone_verified: false,
+      auth_method: "telegram",
       segment: null,
       is_admin: true,
       notify_daily_tip: true,
@@ -500,6 +505,52 @@ export async function handleStandaloneRequest<T>(path: string, options: RequestI
   const body = options.body ? JSON.parse(String(options.body)) : null;
 
   if (path === "/api/auth/me") return state.user as T;
+
+  if (path === "/api/auth/register" && method === "POST") {
+    const acc = await registerLocalAccount({
+      login: String(body.login || ""),
+      password: String(body.password || ""),
+      firstName: body.first_name ? String(body.first_name) : state.user.first_name,
+      phoneNumber: body.phone_number ? String(body.phone_number) : undefined,
+    });
+    state.user.login = acc.login;
+    state.user.auth_method = "password";
+    if (body.first_name && String(body.first_name).trim()) {
+      state.user.first_name = String(body.first_name).trim();
+    }
+    if (acc.phoneNumber) {
+      state.user.phone_number = acc.phoneNumber;
+    }
+    saveState(state);
+    return state.user as T;
+  }
+
+  if (path === "/api/auth/login" && method === "POST") {
+    const acc = await verifyLocalAccount(String(body.login || ""), String(body.password || ""));
+    state.user.login = acc.login;
+    state.user.auth_method = "password";
+    if (acc.firstName) state.user.first_name = acc.firstName;
+    if (acc.phoneNumber) state.user.phone_number = acc.phoneNumber;
+    state.user.is_phone_verified = acc.isPhoneVerified;
+    saveState(state);
+    return state.user as T;
+  }
+
+  if (path === "/api/auth/verify-phone" && method === "POST") {
+    const normalized = normalizeUzPhone(String(body.phone_number || ""));
+    if (normalized.replace(/\D/g, "").length < 9) {
+      throw new Error("Telefon raqami noto‘g‘ri formatda.");
+    }
+    state.user.phone_number = normalized;
+    state.user.is_phone_verified = true;
+    if (!state.user.login) {
+      state.user.auth_method = "telegram";
+    }
+    markLocalPhoneVerified(normalized, state.user.login);
+    saveState(state);
+    return state.user as T;
+  }
+
   if (path === "/api/profile/segments") return SEGMENTS as T;
 
   if (path === "/api/profile/onboarding" && method === "POST") {

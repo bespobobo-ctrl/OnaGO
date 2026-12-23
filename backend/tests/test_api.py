@@ -78,3 +78,35 @@ def test_admin_backup_endpoint():
         data = resp.json()
         assert data["status"] == "success"
         assert data["size_bytes"] > 0
+
+
+def test_password_auth_and_phone_verification():
+    with TestClient(app) as client:
+        unique_login = f"ona_{int(time.time() * 1000)}"
+        reg = client.post(
+            "/api/auth/register",
+            json={
+                "login": unique_login,
+                "password": "secret123",
+                "first_name": "Malika",
+                "phone_number": "998901112233",
+            },
+        )
+        assert reg.status_code == 200
+        assert reg.json()["login"] == unique_login
+        assert reg.json()["phone_number"] == "+998901112233"
+
+        bad = client.post("/api/auth/login", json={"login": unique_login, "password": "wrongpassword"})
+        assert bad.status_code == 401
+
+        ok = client.post("/api/auth/login", json={"login": unique_login, "password": "secret123"})
+        assert ok.status_code == 200
+        assert ok.json()["login"] == unique_login
+
+        ver = client.post(
+            "/api/auth/verify-phone",
+            json={"phone_number": "+998901112233", "source": "telegram_contact"},
+        )
+        assert ver.status_code == 200
+        assert ver.json()["is_phone_verified"] is True
+        assert ver.json()["phone_number"] == "+998901112233"

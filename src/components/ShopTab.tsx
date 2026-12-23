@@ -140,7 +140,16 @@ export function ShopTab({
 
   // Checkout state
   const [customerName, setCustomerName] = useState(user?.first_name || "");
-  const [customerPhone, setCustomerPhone] = useState("+998");
+  const [customerPhone, setCustomerPhone] = useState(user?.phone_number || "+998");
+
+  useEffect(() => {
+    if (user?.phone_number && (customerPhone === "+998" || !customerPhone.trim())) {
+      setCustomerPhone(user.phone_number);
+    }
+    if (user?.first_name && !customerName.trim()) {
+      setCustomerName(user.first_name);
+    }
+  }, [user?.phone_number, user?.first_name]);
   const [deliveryZone, setDeliveryZone] = useState<"tashkent" | "region" | "pickup">("tashkent");
   const [deliveryAddress, setDeliveryAddress] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<string>("cash");

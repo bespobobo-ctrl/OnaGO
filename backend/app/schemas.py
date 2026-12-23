@@ -9,6 +9,10 @@ class UserOut(BaseModel):
     last_name: str | None = None
     username: str | None = None
     photo_url: str | None = None
+    login: str | None = None
+    phone_number: str | None = None
+    is_phone_verified: bool = False
+    auth_method: str = "telegram"
     segment: str | None = None
     is_admin: bool
     notify_daily_tip: bool
@@ -18,6 +22,23 @@ class UserOut(BaseModel):
     bonus_points: int
 
     model_config = {"from_attributes": True}
+
+
+class AuthRegisterIn(BaseModel):
+    login: str = Field(..., min_length=3, max_length=64)
+    password: str = Field(..., min_length=6, max_length=128)
+    first_name: str | None = Field(default=None, max_length=128)
+    phone_number: str | None = Field(default=None, max_length=32)
+
+
+class AuthLoginIn(BaseModel):
+    login: str = Field(..., min_length=3, max_length=64)
+    password: str = Field(..., min_length=6, max_length=128)
+
+
+class PhoneVerifyIn(BaseModel):
+    phone_number: str = Field(..., min_length=7, max_length=32)
+    source: str = Field(default="telegram_contact", max_length=32)
 
 
 class OnboardingUpdate(BaseModel):

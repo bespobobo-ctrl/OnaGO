@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { apiRequest } from "@/lib/api";
+import { clearAuthSession, loadAuthSession } from "@/lib/authStore";
 import { getTelegramWebApp, hapticNotify, initTelegramMiniApp } from "@/lib/telegram";
 import {
   AIChatMessage,
@@ -26,8 +27,11 @@ import { AiTab } from "@/components/AiTab";
 import { ProfileTab } from "@/components/ProfileTab";
 import { AdminPanel } from "@/components/AdminPanel";
 import { WinterAtmosphere } from "@/components/WinterAtmosphere";
+import { AuthGate } from "@/components/AuthGate";
 
 export default function SuperAppPage() {
+  const [authChecked, setAuthChecked] = useState(false);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [activeTab, setActiveTab] = useState<TabKey>("home");
   const [user, setUser] = useState<UserProfile | null>(null);
   const [segments, setSegments] = useState<SegmentOption[]>([]);
@@ -125,7 +129,12 @@ export default function SuperAppPage() {
 
   useEffect(() => {
     initTelegramMiniApp();
-    loadAllData();
+    const existingSession = loadAuthSession();
+    if (existingSession?.authenticated) {
+      setIsAuthenticated(true);
+      loadAllData();
+    }
+    setAuthChecked(true);
   }, [loadAllData]);
 
   // Telegram native BackButton integration
@@ -194,6 +203,51 @@ export default function SuperAppPage() {
     );
     flashToast(res.is_favorite ? "Sevimlilarga qo‘shildi ❤️" : "Sevimlilardan olib tashlandi");
   };
+
+  const handleLogout = () => {
+    clearAuthSession();
+    setIsAuthenticated(false);
+    setActiveTab("home");
+    setShowOnboarding(false);
+    setAdminOpen(false);
+    flashToast("Hisobdan chiqildi");
+  };
+
+  if (!authChecked) {
+    return (
+      <main className="mx-auto min-h-screen max-w-md relative flex items-center justify-center">
+        <WinterAtmosphere enabled={winterEnabled} />
+        <div className="card-surface rounded-full px-5 py-2.5 text-xs font-extrabold text-[var(--app-muted)]">
+          OnaGo yuklanmoqda...
+        </div>
+      </main>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return (
+      <main className="mx-auto min-h-screen max-w-md relative">
+        <WinterAtmosphere enabled={winterEnabled} />
+        {toast && (
+          <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[60] rounded-full bg-[#22181c] px-4 py-2 text-xs font-bold text-white shadow-xl">
+            {toast}
+          </div>
+        )}
+        <AuthGate
+          onAuthenticated={async (authedUser, session) => {
+            setUser(authedUser);
+            setIsAuthenticated(true);
+            flashToast(
+              session.isPhoneVerified
+                ? "Telegram raqamingiz tasdiqlandi ✓"
+                : `Xush kelibsiz, ${authedUser.first_name}! 🌷`
+            );
+            await loadAllData();
+          }}
+        />
+      </main>
+    );
+  }
 
   return (
     <main className="mx-auto min-h-screen max-w-md relative">
@@ -293,6 +347,7 @@ export default function SuperAppPage() {
             setBudget(bdg);
           }}
           onOpenAdmin={() => setAdminOpen(true)}
+          onLogout={handleLogout}
         />
       )}
 

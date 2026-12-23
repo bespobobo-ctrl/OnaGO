@@ -29,6 +29,31 @@ export async function POST(req: NextRequest) {
     const text: string = (message.text || "").trim();
     const firstName: string = message.from?.first_name || "Aziz ona";
 
+    if (message.contact?.phone_number) {
+      const rawPhone: string = String(message.contact.phone_number);
+      const formattedPhone = rawPhone.startsWith("+") ? rawPhone : `+${rawPhone}`;
+      await sendTelegram("sendMessage", {
+        chat_id: chatId,
+        parse_mode: "HTML",
+        text:
+          `✅ <b>Telefon raqamingiz tasdiqlandi!</b>\n\n` +
+          `📱 Raqam: <code>${formattedPhone}</code>\n` +
+          `🌷 <b>${firstName}</b>, OnaGo profilingiz endi Telegram raqamingiz bilan himoyalangan.\n\n` +
+          `Ilovaga qaytish uchun pastdagi tugmani bosing 👇`,
+        reply_markup: {
+          inline_keyboard: [
+            [
+              {
+                text: "🌷 OnaGo ilovasiga qaytish",
+                web_app: { url: MINI_APP_URL },
+              },
+            ],
+          ],
+        },
+      });
+      return NextResponse.json({ ok: true });
+    }
+
     if (text.startsWith("/start") || text.startsWith("/shop") || text.startsWith("/ai")) {
       await sendTelegram("sendMessage", {
         chat_id: chatId,

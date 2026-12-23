@@ -5,6 +5,10 @@ export interface UserProfile {
   last_name?: string | null;
   username?: string | null;
   photo_url?: string | null;
+  login?: string | null;
+  phone_number?: string | null;
+  is_phone_verified?: boolean;
+  auth_method?: "telegram" | "password" | string;
   segment?: string | null;
   is_admin: boolean;
   notify_daily_tip: boolean;

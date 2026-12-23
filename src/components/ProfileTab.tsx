@@ -18,10 +18,21 @@ import {
   Sparkles,
   PieChart,
   Settings,
+  ShieldCheck,
+  Phone,
+  LogOut,
+  Send,
 } from "lucide-react";
 import { BudgetSummary, Order, SegmentOption, UserProfile } from "@/lib/types";
 import { apiRequest, formatUZS } from "@/lib/api";
-import { hapticImpact, hapticNotify, hapticSelect, openExternalUrl } from "@/lib/telegram";
+import {
+  hapticImpact,
+  hapticNotify,
+  hapticSelect,
+  normalizeUzPhone,
+  openExternalUrl,
+  requestTelegramContact,
+} from "@/lib/telegram";
 import { getVipTier, loadSnowflakeWallet, SnowflakeWallet } from "@/lib/snowflakeStore";
 import { SnowflakeShopModal } from "./SnowflakeShopModal";
 
@@ -34,6 +45,7 @@ interface Props {
   onUserUpdated: (u: UserProfile) => void;
   onBudgetUpdated: () => Promise<void>;
   onOpenAdmin: () => void;
+  onLogout: () => void;
 }
 
 const ORDER_STEPS = [
@@ -88,9 +100,14 @@ export function ProfileTab({
   onUserUpdated,
   onBudgetUpdated,
   onOpenAdmin,
+  onLogout,
 }: Props) {
   const [subTab, setSubTab] = useState<"orders" | "budget" | "settings">("orders");
   const [expandedOrderId, setExpandedOrderId] = useState<number | null>(null);
+  const [verifyingPhone, setVerifyingPhone] = useState(false);
+  const [manualVerifyOpen, setManualVerifyOpen] = useState(false);
+  const [manualVerifyPhone, setManualVerifyPhone] = useState("+998");
+  const [verifyFeedback, setVerifyFeedback] = useState("");
 
   const [entryType, setEntryType] = useState<"expense" | "income">("expense");
   const [title, setTitle] = useState("");
@@ -186,6 +203,48 @@ export function ProfileTab({
     await onBudgetUpdated();
   };
 
+  const submitPhoneVerification = async (rawPhone: string) => {
+    const normalized = normalizeUzPhone(rawPhone);
+    if (normalized.replace(/\D/g, "").length < 9) {
+      setVerifyFeedback("To‘g‘ri telefon raqamini kiriting (+998901234567).");
+      hapticNotify("error");
+      return;
+    }
+    setVerifyingPhone(true);
+    setVerifyFeedback("");
+    try {
+      const updated = await apiRequest<UserProfile>("/api/auth/verify-phone", {
+        method: "POST",
+        body: JSON.stringify({ phone_number: normalized, source: "telegram_contact" }),
+      });
+      onUserUpdated(updated);
+      setManualVerifyOpen(false);
+      hapticNotify("success");
+    } catch (err) {
+      setVerifyFeedback(err instanceof Error ? err.message : "Tasdiqlashda xatolik yuz berdi.");
+      hapticNotify("error");
+    } finally {
+      setVerifyingPhone(false);
+    }
+  };
+
+  const handleVerifyViaTelegram = async () => {
+    hapticImpact("medium");
+    setVerifyFeedback("");
+    setVerifyingPhone(true);
+    const res = await requestTelegramContact();
+    if (res.status === "sent" && res.phoneNumber) {
+      await submitPhoneVerification(res.phoneNumber);
+      return;
+    }
+    setVerifyingPhone(false);
+    if (res.status === "cancelled") {
+      setVerifyFeedback("Raqam ulashish bekor qilindi.");
+      return;
+    }
+    setManualVerifyOpen(true);
+  };
+
   const activeCategoryList = entryType === "expense" ? EXPENSE_CATEGORIES : INCOME_CATEGORIES;
 
   return (
@@ -221,6 +280,22 @@ export function ProfileTab({
             <div className="text-[11px] text-white/85 truncate">
               {currentSeg ? `${currentSeg.emoji} ${currentSeg.label}` : "Onalik bosqichi tanlanmagan"}
             </div>
+            {user.is_phone_verified && user.phone_number ? (
+              <div className="mt-1 inline-flex items-center gap-1 rounded-full bg-emerald-400/25 px-2 py-0.5 text-[10px] font-bold text-white backdrop-blur-md">
+                <ShieldCheck className="w-3 h-3 text-emerald-200" />
+                <span>{user.phone_number} • Tasdiqlangan</span>
+              </div>
+            ) : (
+              <button
+                type="button"
+                disabled={verifyingPhone}
+                onClick={handleVerifyViaTelegram}
+                className="mt-1 inline-flex items-center gap-1 rounded-full bg-white/22 px-2.5 py-0.5 text-[10px] font-extrabold text-white backdrop-blur-md active:scale-95 transition"
+              >
+                <Send className="w-2.5 h-2.5" />
+                <span>{verifyingPhone ? "Tekshirilmoqda..." : "Telegram raqamni tasdiqlash"}</span>
+              </button>
+            )}
           </div>
 
           <button
@@ -629,9 +704,88 @@ export function ProfileTab({
         </section>
       )}
 
-      {/* SUB-TAB 3: SETTINGS (iOS TOGGLES + PSYCH JOURNEY + ADMIN PANEL) */}
+      {/* SUB-TAB 3: SETTINGS (ACCOUNT SECURITY + iOS TOGGLES + PSYCH JOURNEY + ADMIN PANEL) */}
       {subTab === "settings" && (
         <section className="space-y-3.5">
+          {/* Account & Telegram Phone Verification Card */}
+          <div className="card-surface rounded-[26px] p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 text-[var(--app-primary)]" />
+                <h2 className="text-sm font-extrabold">Hisob va xavfsizlik</h2>
+              </div>
+              {user.is_phone_verified ? (
+                <span className="rounded-full bg-[var(--app-sage)]/18 px-2.5 py-0.5 text-[10px] font-extrabold text-[var(--app-sage)]">
+                  ✓ Tasdiqlangan
+                </span>
+              ) : (
+                <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-extrabold text-amber-500">
+                  Tasdiqlanmagan
+                </span>
+              )}
+            </div>
+
+            <div className="rounded-2xl soft-surface p-3 space-y-1.5 text-xs">
+              {user.login && (
+                <div className="flex items-center justify-between">
+                  <span className="text-[var(--app-muted)]">Login</span>
+                  <span className="font-extrabold">@{user.login}</span>
+                </div>
+              )}
+              <div className="flex items-center justify-between">
+                <span className="text-[var(--app-muted)]">Telegram raqam</span>
+                <span className="font-extrabold">
+                  {user.phone_number || "Biriktirilmagan"}
+                </span>
+              </div>
+            </div>
+
+            {!user.is_phone_verified && (
+              <div className="space-y-2">
+                <button
+                  type="button"
+                  disabled={verifyingPhone}
+                  onClick={handleVerifyViaTelegram}
+                  className="w-full flex items-center justify-center gap-2 rounded-full bg-[#229ED9] text-white py-2.5 text-xs font-extrabold shadow-sm active:scale-[0.98] transition disabled:opacity-60"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span>
+                    {verifyingPhone
+                      ? "Telegram tekshirilmoqda..."
+                      : "Telegram raqam orqali tasdiqlash"}
+                  </span>
+                </button>
+
+                {manualVerifyOpen && (
+                  <div className="flex gap-2">
+                    <div className="relative flex-1">
+                      <Phone className="w-3.5 h-3.5 text-[var(--app-muted)] absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="tel"
+                        value={manualVerifyPhone}
+                        onChange={(e) => setManualVerifyPhone(e.target.value)}
+                        placeholder="+998 90 123 45 67"
+                        className="w-full rounded-xl soft-surface pl-8 pr-3 py-2 text-xs font-bold outline-none"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      disabled={verifyingPhone}
+                      onClick={() => submitPhoneVerification(manualVerifyPhone)}
+                      className="rounded-xl ink-button px-3 py-2 text-xs font-extrabold shrink-0"
+                    >
+                      Tasdiqlash
+                    </button>
+                  </div>
+                )}
+
+                {verifyFeedback && (
+                  <div className="text-[11px] font-bold text-red-400">{verifyFeedback}</div>
+                )}
+              </div>
+            )}
+          </div>
+
           {/* iOS-Style Animated Toggle Switches */}
           <div className="card-surface rounded-[26px] p-4 space-y-3.5">
             <div className="flex items-center gap-2">
@@ -717,6 +871,18 @@ export function ProfileTab({
               </span>
             </button>
           )}
+
+          {/* Logout Button */}
+          <button
+            type="button"
+            onClick={() => {
+              hapticImpact("medium");
+              onLogout();
+            }}
+            className="w-full card-surface flex items-center justify-center gap-2 rounded-[24px] py-3.5 text-xs font-extrabold text-red-400 active:scale-[0.98] transition"
+          >
+            <LogOut className="w-4 h-4" /> Hisobdan chiqish
+          </button>
         </section>
       )}
 

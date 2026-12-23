@@ -28,8 +28,9 @@ export interface TelegramWebApp {
   disableClosingConfirmation?: () => void;
   openLink: (url: string, options?: { try_instant_view?: boolean }) => void;
   openTelegramLink: (url: string) => void;
-  onEvent: (eventType: string, cb: () => void) => void;
-  offEvent: (eventType: string, cb: () => void) => void;
+  requestContact?: (callback?: (sent: boolean) => void) => void;
+  onEvent: (eventType: string, cb: (...args: unknown[]) => void) => void;
+  offEvent: (eventType: string, cb: (...args: unknown[]) => void) => void;
   BackButton?: {
     isVisible: boolean;
     show: () => void;
@@ -120,4 +121,82 @@ export function openExternalUrl(url: string) {
   } else {
     window.open(url, "_blank", "noopener,noreferrer");
   }
+}
+
+export interface TelegramContactResult {
+  status: "sent" | "cancelled" | "unsupported";
+  phoneNumber?: string;
+}
+
+export function normalizeUzPhone(raw: string): string {
+  const digits = raw.replace(/\D/g, "");
+  if (!digits) return "";
+  if (digits.startsWith("998")) return `+${digits}`;
+  if (digits.length === 9) return `+998${digits}`;
+  return `+${digits}`;
+}
+
+export function requestTelegramContact(): Promise<TelegramContactResult> {
+  return new Promise((resolve) => {
+    const tg = getTelegramWebApp();
+    if (!tg || !tg.initData || typeof tg.requestContact !== "function") {
+      resolve({ status: "unsupported" });
+      return;
+    }
+
+    let settled = false;
+    let capturedPhone: string | undefined;
+
+    const finish = (result: TelegramContactResult) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeoutId);
+      try {
+        tg.offEvent("contactRequested", onContactEvent);
+      } catch {
+        // ignore
+      }
+      resolve(result);
+    };
+
+    const onContactEvent = (event?: unknown) => {
+      const payload = event as
+        | {
+            status?: string;
+            responseUnsafe?: { contact?: { phone_number?: string } };
+          }
+        | undefined;
+
+      const phone = payload?.responseUnsafe?.contact?.phone_number;
+      if (phone) {
+        capturedPhone = normalizeUzPhone(phone);
+      }
+
+      if (payload?.status === "sent") {
+        finish({ status: "sent", phoneNumber: capturedPhone });
+      } else if (payload?.status === "cancelled") {
+        finish({ status: "cancelled" });
+      }
+    };
+
+    const timeoutId = setTimeout(() => {
+      finish({ status: "cancelled" });
+    }, 45000);
+
+    try {
+      tg.onEvent("contactRequested", onContactEvent);
+      tg.requestContact((sent: boolean) => {
+        if (sent) {
+          // Give contactRequested event a short moment to deliver responseUnsafe.contact
+          setTimeout(() => {
+            finish({ status: "sent", phoneNumber: capturedPhone });
+          }, 250);
+        } else {
+          finish({ status: "cancelled" });
+        }
+      });
+    } catch {
+      finish({ status: "unsupported" });
+    }
+  });
 }
