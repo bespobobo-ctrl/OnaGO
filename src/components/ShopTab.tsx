@@ -373,7 +373,7 @@ export function ShopTab({
   }, [products, selectedProduct]);
 
   return (
-    <div className="space-y-4 px-4 pb-20 pt-3">
+    <div className={`space-y-4 px-4 pt-3 ${cart.items_count > 0 ? "pb-16" : "pb-2"}`}>
       {/* LAYER 1: Crisp Single-Line Flagship Store Header (Zero text wrapping!) */}
       <header className="flex items-center justify-between gap-2">
         <div className="min-w-0">
@@ -887,7 +887,7 @@ export function ShopTab({
       )}
 
       {/* PREMIUM SHOP FOOTER (CATALOG END + GUARANTEES + QUICK ACTIONS) */}
-      <footer className="pt-3 pb-16 space-y-3">
+      <footer className="pt-2 space-y-3">
         <div className="card-surface winter-card-frost rounded-[28px] p-4 space-y-3.5">
           {/* End of catalog indicator + Back to top */}
           <div className="flex items-center justify-between gap-2">
