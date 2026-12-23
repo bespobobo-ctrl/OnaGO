@@ -137,6 +137,7 @@ function buildPsychSummary(answers: PsychProfileInput) {
 export function OnboardingModal({ segments, currentSegment, onSelect, onClose }: Props) {
   const [step, setStep] = useState<number>(1);
   const [direction, setDirection] = useState<number>(1);
+  const [previewDayOffset, setPreviewDayOffset] = useState<number>(0);
   const [saving, setSaving] = useState(false);
 
   const [answers, setAnswers] = useState<PsychProfileInput>({
@@ -193,7 +194,17 @@ export function OnboardingModal({ segments, currentSegment, onSelect, onClose }:
   };
 
   const summary = buildPsychSummary(answers);
-  const generatedPreview = buildPersonalizedDailyTemplate(answers);
+  const previewDate = new Date();
+  previewDate.setDate(previewDate.getDate() + previewDayOffset);
+  const generatedPreview = buildPersonalizedDailyTemplate(answers, previewDayOffset, previewDate);
+  const previewWeekTheme =
+    previewDayOffset < 7
+      ? "1-hafta: Sokin start"
+      : previewDayOffset < 14
+      ? "2-hafta: Yangi odatlar"
+      : previewDayOffset < 21
+      ? "3-hafta: Barqaror o‘sish"
+      : "4-hafta: Mustahkamlash";
   const currentPsychStep = step >= 2 && step <= 6 ? STEP_QUESTIONS[step - 2] : null;
   const activeFieldCount =
     step === 1
@@ -408,28 +419,58 @@ export function OnboardingModal({ segments, currentSegment, onSelect, onClose }:
                   <p className="text-xs leading-relaxed text-white/92">{summary.empathy}</p>
                 </div>
 
-                {/* Auto-generated 30-day OnaAI Daily Plan Preview */}
-                <div className="soft-surface rounded-[24px] p-4 space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-[var(--app-primary)]">
-                      OnaAI 1 oylik (30 kun) kunlik rejangiz
-                    </span>
-                    <span className="text-[10px] font-bold text-[var(--app-sage)]">
-                      Tahrirlash mumkin
+                {/* Interactive 30-day OnaAI Daily Plan Preview (day-by-day switcher) */}
+                <div className="soft-surface rounded-[24px] p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <span className="text-[10px] font-extrabold uppercase tracking-wider text-[var(--app-primary)]">
+                        OnaAI 30 kunlik reja • {previewDayOffset + 1}-kun
+                      </span>
+                      <div className="text-[10px] text-[var(--app-muted)]">{previewWeekTheme}</div>
+                    </div>
+                    <span className="rounded-full card-surface px-2.5 py-0.5 text-[10px] font-bold text-[var(--app-sage)]">
+                      Har kuni har xil
                     </span>
                   </div>
-                  {generatedPreview.map((t, idx) => (
-                    <div key={idx} className="flex items-start gap-2 text-xs leading-snug">
-                      <CheckCircle2 className="w-4 h-4 shrink-0 text-[var(--app-primary)] mt-0.5" />
-                      <div className="min-w-0 flex-1">
-                        <div className="font-bold">{t.title}</div>
-                        <div className="text-[10px] text-[var(--app-muted)] inline-flex items-center gap-1">
-                          <Clock className="w-3 h-3" /> {t.plannedTime} • {t.durationMin} daq •{" "}
-                          {t.category}
+
+                  {/* Day pills 1..30 */}
+                  <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                    {Array.from({ length: 30 }, (_, idx) => {
+                      const active = previewDayOffset === idx;
+                      return (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={() => {
+                            hapticSelect();
+                            setPreviewDayOffset(idx);
+                          }}
+                          className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-extrabold transition ${
+                            active
+                              ? "bg-[var(--app-ink)] text-[var(--app-ink-contrast)] shadow-sm"
+                              : "card-surface text-[var(--app-muted)]"
+                          }`}
+                        >
+                          {idx === 0 ? "1-kun (Bugun)" : `${idx + 1}-kun`}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="space-y-2.5">
+                    {generatedPreview.map((t, idx) => (
+                      <div key={`${previewDayOffset}-${idx}`} className="flex items-start gap-2 text-xs leading-snug">
+                        <CheckCircle2 className="w-4 h-4 shrink-0 text-[var(--app-primary)] mt-0.5" />
+                        <div className="min-w-0 flex-1">
+                          <div className="font-bold">{t.title}</div>
+                          <div className="text-[10px] text-[var(--app-muted)] inline-flex items-center gap-1">
+                            <Clock className="w-3 h-3" /> {t.plannedTime} • {t.durationMin} daq •{" "}
+                            {t.category}
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  ))}
+                    ))}
+                  </div>
                 </div>
               </motion.div>
             )}
