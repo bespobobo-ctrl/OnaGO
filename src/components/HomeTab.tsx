@@ -827,27 +827,7 @@ export function HomeTab({
                   </button>
                 </div>
               </div>
-              {/* Professional Mobile/Web App Ending Footer */}
-      <AppFooter
-        onNavigate={onNavigate}
-        onOpenPlanner={() => setPlannerOpen(true)}
-      />
-
-      {plannerOpen && (
-        <MotherPlanner
-          db={plannerDb}
-          onUpdateDb={updatePlannerDb}
-          onClose={() => setPlannerOpen(false)}
-        />
-      )}
-
-      {activeSpecialist && (
-        <SpecialistHub
-          role={activeSpecialist}
-          onClose={() => setActiveSpecialist(null)}
-        />
-      )}
-    </motion.div>
+            </motion.div>
           ))}
         </div>
       </section>
