@@ -1,0 +1,62 @@
+@import "tailwindcss";
+
+:root {
+  --app-bg: #fffaf8;
+  --app-surface: #ffffff;
+  --app-surface-soft: #fff2f5;
+  --app-text: #22181c;
+  --app-muted: #76636b;
+  --app-border: #f2e2e7;
+  --app-primary: #d94f70;
+  --app-primary-dark: #b93a59;
+  --app-sage: #248466;
+  --app-amber: #d9822b;
+}
+
+html.tg-dark {
+  --app-bg: #141114;
+  --app-surface: #1e191f;
+  --app-surface-soft: #2b2128;
+  --app-text: #faf3f6;
+  --app-muted: #b5a3ab;
+  --app-border: #332931;
+  --app-primary: #f06788;
+  --app-primary-dark: #d94f70;
+  --app-sage: #38b68c;
+  --app-amber: #f3a84f;
+}
+
+body {
+  font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background-color: var(--app-bg);
+  color: var(--app-text);
+  min-height: var(--tg-viewport-stable-height, 100vh);
+  padding-top: calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px));
+  padding-bottom: calc(var(--tg-safe-area-inset-bottom, 0px) + 84px);
+  overflow-x: hidden;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Smooth low-perf Android fallback per Telegram Design Guidelines */
+html.perf-low * {
+  backdrop-filter: none !important;
+  transition-duration: 0ms !important;
+  animation-duration: 0ms !important;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.card-surface {
+  background: var(--app-surface);
+  border: 1px solid var(--app-border);
+}
+
+.soft-surface {
+  background: var(--app-surface-soft);
+}

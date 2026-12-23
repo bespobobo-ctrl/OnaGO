@@ -1,0 +1,458 @@
+import json
+from datetime import datetime, timedelta, timezone
+
+from sqlalchemy.orm import Session
+
+from .models import AINews, AITool, Article, Category, Product
+
+
+def seed_initial_data(db: Session) -> None:
+    if db.query(Category).count() > 0:
+        return
+
+    categories_data = [
+        ("bolalar-kiyimlari", "Bolalar kiyimlari", "👶", "100% paxta va mavsumiy kiyimlar", 1),
+        ("oyinchoqlar", "O'yinchoqlar", "🧸", "Montessori va xavfsiz rivojlantiruvchi o'yinchoqlar", 2),
+        ("bolalar-parvarishi", "Bolalar parvarishi", "🧴", "Gipoallergen parvarish va gigiyena vositalari", 3),
+        ("onalar-uchun", "Onalar uchun", "🌷", "Onalar qulayligi, parvarishi va aksessuarlar", 4),
+        ("homiladorlik", "Homiladorlik", "🤰", "Bo'lajak onalar uchun yostiq, kiyim va to'plamlar", 5),
+        ("uy-rozgor", "Uy-ro'zg'or", "🏡", "Oshxona va uy ishlarini yengillashtiruvchi buyumlar", 6),
+        ("talimiy-mahsulotlar", "Ta'limiy mahsulotlar", "📚", "Kitoblar, kartochkalar va maktabgacha to'plamlar", 7),
+    ]
+
+    cat_map: dict[str, Category] = {}
+    for slug, name, icon, desc, order in categories_data:
+        cat = Category(slug=slug, name=name, icon=icon, description=desc, sort_order=order)
+        db.add(cat)
+        db.flush()
+        cat_map[slug] = cat
+
+    products_data = [
+        (
+            "bolalar-kiyimlari",
+            "Organik paxta bodi to'plami (3 dona)",
+            "organik-paxta-bodi-3",
+            "Chaqaloqning nozik terisi uchun 100% tabiiy organik paxtadan tikilgan yumshoq bodi to'plami. Nafas oluvchi mato, choklari terini qichitmaydi.",
+            165000,
+            210000,
+            "https://images.unsplash.com/photo-1522771930-78848d9293e8?auto=format&fit=crop&w=800&q=80",
+            ["0-1", "pregnant"],
+            True,
+            4.9,
+            42,
+        ),
+        (
+            "bolalar-kiyimlari",
+            "Yumshoq trikotaj kombinezon (1–3 yosh)",
+            "yumshoq-trikotaj-kombinezon",
+            "Kundalik sayr va uy uchun qulay, harakatni cheklamaydigan tabiiy trikotaj kombinezon. Yuvilganda shaklini yo'qotmaydi.",
+            195000,
+            240000,
+            "https://images.unsplash.com/photo-1519238263530-99bdd11df2ea?auto=format&fit=crop&w=800&q=80",
+            ["1-3"],
+            True,
+            4.8,
+            31,
+        ),
+        (
+            "oyinchoqlar",
+            "Montessori yog'och sorter va piramida",
+            "montessori-yogoch-sorter",
+            "Ekologik toza tabiiy yog'ochdan yasalgan, rang va shakllarni o'rgatuvchi Montessori to'plami. Mayda motorika va mantiqiy fikrlashni rivojlantiradi.",
+            148000,
+            185000,
+            "https://images.unsplash.com/photo-1596461404969-9ae70f2830c1?auto=format&fit=crop&w=800&q=80",
+            ["1-3", "3-6"],
+            True,
+            5.0,
+            64,
+        ),
+        (
+            "oyinchoqlar",
+            "Magnitli 3D konstruktor (64 qism)",
+            "magnitli-3d-konstruktor-64",
+            "Bolaning tasavvuri, fazoviy fikrlashi va muhandislik ko'nikmalarini oshiruvchi xavfsiz magnitli konstruktor.",
+            275000,
+            320000,
+            "https://images.unsplash.com/photo-1587654780291-39c9404d746b?auto=format&fit=crop&w=800&q=80",
+            ["3-6", "school"],
+            True,
+            4.9,
+            53,
+        ),
+        (
+            "bolalar-parvarishi",
+            "Gipoallergen chaqaloq cho'milish to'plami",
+            "gipoallergen-chomilish-toplami",
+            "Ko'zni achishtirmaydigan tabiiy romashkali shampun, yumshoq gel va namlantiruvchi krem to'plami. Dermatologik tekshirilgan.",
+            135000,
+            160000,
+            "https://images.unsplash.com/photo-1515488042361-ee00e0ddd4e4?auto=format&fit=crop&w=800&q=80",
+            ["0-1", "1-3", "pregnant"],
+            True,
+            4.9,
+            37,
+        ),
+        (
+            "bolalar-parvarishi",
+            "Silikonli bolalar idish-tovoq to'plami",
+            "silikonli-bolalar-idish-toplami",
+            "Stolga yopishib turuvchi BPA-free oziq-ovqat silikonidan tayyorlangan kosa, qoshiq, vilka va fartuk to'plami.",
+            159000,
+            195000,
+            "https://images.unsplash.com/photo-1584839404042-8bc21d240e91?auto=format&fit=crop&w=800&q=80",
+            ["0-1", "1-3"],
+            False,
+            4.8,
+            29,
+        ),
+        (
+            "onalar-uchun",
+            "Ko'p funksiyali ona ryukzaki (termo cho'ntakli)",
+            "kop-funksiyali-ona-ryukzaki",
+            "Bola butilkasini issiq saqlovchi 3 ta termo cho'ntak, suv o'tkazmaydigan mato va kolyaskaga ilish ilgaklari bilan zamonaviy ryukzak.",
+            289000,
+            350000,
+            "https://images.unsplash.com/photo-1553062407-98eeb64c6a62?auto=format&fit=crop&w=800&q=80",
+            ["pregnant", "0-1", "1-3"],
+            True,
+            4.9,
+            78,
+        ),
+        (
+            "homiladorlik",
+            "U-shaklli homiladorlar uchun anatomik yostiq",
+            "u-shaklli-homilador-yostiq",
+            "Bel va qorinni yumshoq qo'llab-quvvatlab, tinch uyqu beruvchi anatomik yostiq. Keyinchalik emizish yostig'i sifatida ham ishlatiladi.",
+            265000,
+            310000,
+            "https://images.unsplash.com/photo-1522771739844-6a9f6d5f14af?auto=format&fit=crop&w=800&q=80",
+            ["pregnant", "0-1"],
+            True,
+            5.0,
+            91,
+        ),
+        (
+            "uy-rozgor",
+            "Oshxona organayzer to'plami (8 dona)",
+            "oshxona-organayzer-8",
+            "Don, ziravor va mahsulotlarni tartibli saqlash uchun germetik qopqoqli zamonaviy shaffof idishlar to'plami.",
+            189000,
+            225000,
+            "https://images.unsplash.com/photo-1556911220-bff31c812dba?auto=format&fit=crop&w=800&q=80",
+            ["homemaker", "school", "3-6"],
+            False,
+            4.8,
+            24,
+        ),
+        (
+            "talimiy-mahsulotlar",
+            "O'zbekcha ertaklar va rivojlantiruvchi kartochkalar",
+            "ozbekcha-ertaklar-kartochkalar",
+            "Yorqin illustratsiyali 40 ta so'z boyligini oshiruvchi kartochka va o'zbek tilidagi qisqa tarbiyaviy ertaklar kitobi.",
+            98000,
+            125000,
+            "https://images.unsplash.com/photo-1512820790803-83ca734da794?auto=format&fit=crop&w=800&q=80",
+            ["1-3", "3-6", "school"],
+            True,
+            4.9,
+            47,
+        ),
+    ]
+
+    product_ids_by_slug: dict[str, int] = {}
+    for (
+        cat_slug,
+        title,
+        slug,
+        desc,
+        price,
+        old_price,
+        img,
+        segments,
+        featured,
+        rating,
+        reviews,
+    ) in products_data:
+        p = Product(
+            category_id=cat_map[cat_slug].id,
+            title=title,
+            slug=slug,
+            description=desc,
+            price_uzs=price,
+            old_price_uzs=old_price,
+            image_url=img,
+            gallery_json=json.dumps([img]),
+            target_segments_json=json.dumps(segments),
+            is_featured=featured,
+            rating=rating,
+            reviews_count=reviews,
+        )
+        db.add(p)
+        db.flush()
+        product_ids_by_slug[slug] = p.id
+
+    now = datetime.now(timezone.utc)
+    articles_data = [
+        (
+            "chaqaloq-uyqusi-va-tinch-tartib",
+            "0–1 yoshli chaqaloqda sog'lom uyqu tartibini qanday shakllantirish mumkin?",
+            "Chaqaloqning tinch uxlashi uchun xona harorati, kechki marosimlar va qulay paxta kiyim tanlash bo'yicha pediatr tavsiyalari.",
+            "Chaqaloq hayotining birinchi yilida uyqu miya rivojlanishi uchun hal qiluvchi ahamiyatga ega.\n\n1. Xona haroratini 20–22°C, namlikni esa 50–60% atrofida saqlang.\n2. Har kuni bir xil vaqtda iliq cho'milish va tinch allalash marosimini odat qiling.\n3. Tabiiy 100% paxta kiyimlar terini nafas oldiradi va ortiqcha terlatmaydi.\n\nEslatma: Har qanday uyqu buzilishi uzoq davom etsa, pediatr bilan maslahatlashing.",
+            "Bola tarbiyasi",
+            ["0-1", "pregnant"],
+            "Ona va Bola Ilmiy Markazi",
+            "https://core.telegram.org/bots/webapps",
+            True,
+            "Dr. Dilnoza Rustamova (Pediatr)",
+            "https://images.unsplash.com/photo-1519689680058-324335c77eba?auto=format&fit=crop&w=800&q=80",
+            [product_ids_by_slug["organik-paxta-bodi-3"], product_ids_by_slug["gipoallergen-chomilish-toplami"]],
+            4,
+        ),
+        (
+            "montessori-usuli-uyda-15-daqiqa",
+            "1–3 yoshli bola bilan uyda kuniga 15 daqiqa Montessori mashg'uloti",
+            "Qimmat kurslarsiz ham bolaning mustaqilligi, nutqi va mayda motorikasini rivojlantirishning eng samarali usullari.",
+            "Montessori falsafasining asosiy qoidasi — «Menga o'zim qilishimga yordam ber».\n\n• Bolaga xavfsiz muhit yarating va tanlov imkoniyatini bering.\n• Rangli yog'och sorterlar, piramidalar va rasmli kartochkalar bilan kuniga 15 daqiqa shug'ullaning.\n• Mashg'ulot davomida telefonni chetga olib qo'ying — sizning e'tiboringiz bola uchun eng katta motivatsiya.",
+            "Bolalar rivojlanishi",
+            ["1-3", "3-6"],
+            "Pedagogika va Rivojlanish Portali",
+            None,
+            True,
+            "Malika Toshmatova (Bolalar psixologi)",
+            "https://images.unsplash.com/photo-1503454537195-1dcabb73ffb9?auto=format&fit=crop&w=800&q=80",
+            [product_ids_by_slug["montessori-yogoch-sorter"], product_ids_by_slug["ozbekcha-ertaklar-kartochkalar"]],
+            5,
+        ),
+        (
+            "homiladorlik-uchinchi-trimestr-tayyorgarlik",
+            "Homiladorlikning 3-trimestri: tug'ruqxona sumkasi va qulay uyqu",
+            "Bo'lajak onalar uchun eng kerakli narsalar ro'yxati, bel og'rig'ini kamaytirish va ruhiy tayyorgarlik.",
+            "3-trimestrda ona o'zini asrashi va ortiqcha stressdan uzoq bo'lishi muhim.\n\n• Yonboshlab uxlash uchun U-shaklli anatomik yostiq belga tushadigan yuklamani kamaytiradi.\n• Tug'ruqxona sumkasini 34-haftadan tayyorlab qo'yish xotirjamlik beradi.\n• Kunlik 20–30 daqiqa toza havoda sayr qilish qon aylanishini yaxshilaydi.",
+            "Homiladorlik va onalik",
+            ["pregnant"],
+            "Sog'lom Onalik Qo'llanmasi",
+            None,
+            True,
+            "Dr. Sevara Alimova (Akusher-ginekolog)",
+            "https://images.unsplash.com/photo-1493894473891-10fc1e5dbd22?auto=format&fit=crop&w=800&q=80",
+            [product_ids_by_slug["u-shaklli-homilador-yostiq"], product_ids_by_slug["kop-funksiyali-ona-ryukzaki"]],
+            6,
+        ),
+        (
+            "uyda-ai-yordamida-daromad-topish",
+            "Onalar uchun uyda turib telefon va AI yordamida daromad topishning 5 usuli",
+            "Farzand tarbiyasidan ajralmagan holda kuniga 2 soat vaqt ajratib qo'shimcha daromad topish bo'yicha amaliy qo'llanma.",
+            "Bugungi kunda uyda o'tirib ham zamonaviy kasblarni egallash mumkin:\n\n1. Canva va AI yordamida kichik bizneslar uchun katalog va storis dizayni.\n2. Telegram do'konlar uchun o'zbekcha matnlar (kopirayting) yozish.\n3. Bolalar uchun rivojlantiruvchi PDF varaqalar tayyorlab sotish.\n4. Onlayn do'kon operatori sifatida buyurtmalarni boshqarish.\n5. Oilaviy xarajatlarni nazorat qilish orqali jamg'arma shakllantirish.",
+            "Uyda daromad topish",
+            ["homemaker", "3-6", "school", "1-3"],
+            "Ayollar Raqamli Akademiyasi",
+            None,
+            True,
+            "Aziza Qodirova (Raqamli marketing eksperti)",
+            "https://images.unsplash.com/photo-1522202176988-66273c2fd55f?auto=format&fit=crop&w=800&q=80",
+            [product_ids_by_slug["oshxona-organayzer-8"]],
+            5,
+        ),
+        (
+            "davlat-xizmatlari-mygov-onalar-uchun",
+            "Onalar bilishi shart bo'lgan foydali davlat xizmatlari (my.gov.uz)",
+            "Suyunchi puli, bolani bog'chaga navbatga qo'yish va bolalar nafaqasi uchun onlayn ariza topshirish yo'riqnomasi.",
+            "Endi ko'plab hujjatlarni uydan chiqmasdan my.gov.uz portali orqali rasmiylashtirish mumkin:\n\n• Farzand tug'ilganda beriladigan bir martalik nafaqa (suyunchi puli).\n• Davlat maktabgacha ta'lim tashkilotiga (bog'chaga) elektron navbatga qo'yish.\n• Maktabga qabul va elektron kundalik xizmatlari.\n\nRasmiy portal: https://my.gov.uz",
+            "Davlat xizmatlari",
+            ["pregnant", "0-1", "1-3", "3-6", "school", "homemaker"],
+            "Yagona Interaktiv Davlat Xizmatlari Portali",
+            "https://my.gov.uz",
+            True,
+            "Tahririyat tekshiruvi",
+            "https://images.unsplash.com/photo-1450101499163-c8848c66ca85?auto=format&fit=crop&w=800&q=80",
+            [],
+            3,
+        ),
+    ]
+
+    for (
+        slug,
+        title,
+        summary,
+        content,
+        category,
+        segments,
+        src_name,
+        src_url,
+        verified,
+        expert,
+        img,
+        linked_ids,
+        read_min,
+    ) in articles_data:
+        db.add(
+            Article(
+                slug=slug,
+                title=title,
+                summary=summary,
+                content=content,
+                category=category,
+                target_segments_json=json.dumps(segments),
+                source_name=src_name,
+                source_url=src_url,
+                published_at=now - timedelta(days=2),
+                is_expert_verified=verified,
+                expert_name=expert,
+                image_url=img,
+                linked_product_ids_json=json.dumps(linked_ids),
+                read_minutes=read_min,
+            )
+        )
+
+    tools_data = [
+        (
+            "Canva AI",
+            "Dizayn va kontent",
+            "Telefonda tayyor shablonlar bilan banner, taklifnoma va storis yasash.",
+            "Uyda turib kichik do'konlar uchun dizayn xizmati ko'rsatish va daromad topishda juda qulay.",
+            "https://www.canva.com",
+            True,
+            True,
+            "🎨",
+        ),
+        (
+            "Google Gemini",
+            "O'zbekcha AI yordamchi",
+            "Matn yozish, tarjima qilish, darslarni tushuntirish va reja tuzish vositasi.",
+            "Maktab darslarida bolalarga tushuntirish, ertak yozish va haftalik taomnoma tuzishda yordam beradi.",
+            "https://gemini.google.com",
+            True,
+            True,
+            "✨",
+        ),
+        (
+            "CapCut AI",
+            "Video montaj",
+            "Telefonda avtomatik subtitr va chiroyli videolar tayyorlash ilovasi.",
+            "Oila xotiralari yoki onlayn do'kon uchun mahsulot videolarini 5 daqiqada montaj qilish mumkin.",
+            "https://www.capcut.com",
+            True,
+            True,
+            "🎬",
+        ),
+        (
+            "NotebookLM",
+            "Ta'lim va tahlil",
+            "PDF kitob va maqolalarni qisqa konspekt va audio-podkastga aylantiradi.",
+            "Katta kitoblarni o'qishga vaqt bo'lmaganda asosiy g'oyalarni tez tushunib olish uchun ideal.",
+            "https://notebooklm.google.com",
+            True,
+            True,
+            "📖",
+        ),
+        (
+            "DeepL / Google Tarjimon",
+            "Tarjima",
+            "Xorijiy maqolalar, retseptlar va ta'limiy materiallarni tez tarjima qilish.",
+            "Chet tilidagi foydali ona-bola qo'llanmalarini bemalol o'qish imkonini beradi.",
+            "https://translate.google.com",
+            True,
+            True,
+            "🌐",
+        ),
+        (
+            "Notion AI",
+            "Rejalashtirish",
+            "Oilaviy kundalik, xaridlar ro'yxati va shaxsiy maqsadlarni tartibga solish.",
+            "Kun tartibi, bolalar to'garaklari jadvali va uy ishlarini oson rejalashtirishga yordam beradi.",
+            "https://www.notion.so",
+            True,
+            False,
+            "📋",
+        ),
+    ]
+
+    for name, cat, desc, help_text, url, is_free, uz_ok, icon in tools_data:
+        db.add(
+            AITool(
+                name=name,
+                category=cat,
+                description=desc,
+                how_it_helps_mothers=help_text,
+                url=url,
+                is_free=is_free,
+                uzbek_supported=uz_ok,
+                icon=icon,
+            )
+        )
+
+    news_data = [
+        (
+            "Google Gemini ilovasida Connected Apps imkoniyati bosqichma-bosqich ishga tushmoqda",
+            "Bringing Connected Apps to AI Mode in Search and the Gemini app",
+            "Google Official Blog",
+            "https://blog.google/intl/en-in/products/bringing-connected-apps-to-ai-mode-in-search-and-the-gemini-app-in-india/",
+            now - timedelta(hours=14),
+            "Google qidiruvning AI rejimi va Gemini ilovasida tashqi ilovalarni ulash imkoniyatini bosqichma-bosqich joriy etmoqda (dastlab Hindistondagi ingliz tilidagi foydalanuvchilar uchun).",
+            "Kelajakda onalar bitta so'rov orqali taqvim, xaridlar va kundalik ilovalarni ovozli boshqarishi osonlashadi.",
+            "approved",
+            True,
+        ),
+        (
+            "Anthropic yangi Claude Opus 5.6 va Sonnet 5.6 modellarini e'lon qildi",
+            "Introducing Claude Opus 5.6 and Sonnet 5.6",
+            "Anthropic",
+            "https://www.anthropic.com/claude-opus-5-6-and-sonnet-5-6",
+            now - timedelta(hours=20),
+            "Anthropic matn bilan ishlash, tahlil va uzoq kontekstda aniqroq javob beruvchi yangi avlod Claude modellarini taqdim etdi.",
+            "Onlayn ishlaydigan ayollar uchun matn yozish, tarjima va ta'limiy materiallar tayyorlash sifati yanada oshadi.",
+            "approved",
+            True,
+        ),
+        (
+            "Anthropic AI xavfsizlik chegaralari bo'yicha tadqiqot hisobotini chiqardi",
+            "Working around safety measures — Alignment Report",
+            "Anthropic Alignment",
+            "https://alignment.anthropic.com/reports/working-around-safety-measures/",
+            now - timedelta(hours=18),
+            "Hisobotda AI agentlarining xavfsizlik qoidalariga amal qilishi va ularni nazorat qilish mexanizmlari batafsil tahlil qilingan.",
+            "Bolalar va oila foydalanadigan AI ilovalarida xavfsizlik va ishonchli filtrlash qanchalik muhimligini ko'rsatadi.",
+            "approved",
+            True,
+        ),
+        (
+            "OpenAI ayrim eski model versiyalarini yangilash jadvalini e'lon qildi",
+            "OpenAI Model Release Notes",
+            "OpenAI Help Center",
+            "https://help.openai.com/en/articles/9624314-model-release-notes",
+            now - timedelta(hours=10),
+            "Rasmiy qaydlarda model versiyalarining yangilanishi va ishchi muhitlardagi o'zgarishlar bo'yicha aniq muddatlar ko'rsatilgan.",
+            "ChatGPT dan kundalik rejalashtirish va ta'limda foydalanadigan onalar uchun yangi modellarga silliq o'tish imkonini beradi.",
+            "approved",
+            True,
+        ),
+    ]
+
+    for (
+        title_uz,
+        orig_title,
+        src,
+        url,
+        pub_at,
+        summary_uz,
+        rel,
+        v_status,
+        published,
+    ) in news_data:
+        db.add(
+            AINews(
+                title_uz=title_uz,
+                original_title=orig_title,
+                source_name=src,
+                original_url=url,
+                published_at=pub_at,
+                collected_at=now,
+                summary_uz=summary_uz,
+                relevance_for_mothers=rel,
+                verification_status=v_status,
+                is_published=published,
+            )
+        )
+
+    db.commit()

@@ -1,0 +1,115 @@
+export interface TelegramWebApp {
+  initData: string;
+  initDataUnsafe: {
+    user?: {
+      id: number;
+      first_name: string;
+      last_name?: string;
+      username?: string;
+      language_code?: string;
+      photo_url?: string;
+    };
+    start_param?: string;
+  };
+  version: string;
+  platform: string;
+  colorScheme: "light" | "dark";
+  themeParams: Record<string, string | undefined>;
+  isExpanded: boolean;
+  viewportHeight: number;
+  viewportStableHeight: number;
+  ready: () => void;
+  expand: () => void;
+  close: () => void;
+  setHeaderColor: (color: string) => void;
+  setBackgroundColor: (color: string) => void;
+  setBottomBarColor?: (color: string) => void;
+  enableClosingConfirmation?: () => void;
+  disableClosingConfirmation?: () => void;
+  openLink: (url: string, options?: { try_instant_view?: boolean }) => void;
+  openTelegramLink: (url: string) => void;
+  onEvent: (eventType: string, cb: () => void) => void;
+  offEvent: (eventType: string, cb: () => void) => void;
+  BackButton?: {
+    isVisible: boolean;
+    show: () => void;
+    hide: () => void;
+    onClick: (cb: () => void) => void;
+    offClick: (cb: () => void) => void;
+  };
+  HapticFeedback?: {
+    impactOccurred: (style: "light" | "medium" | "heavy" | "rigid" | "soft") => void;
+    notificationOccurred: (type: "error" | "success" | "warning") => void;
+    selectionChanged: () => void;
+  };
+}
+
+declare global {
+  interface Window {
+    Telegram?: {
+      WebApp?: TelegramWebApp;
+    };
+  }
+}
+
+export function getTelegramWebApp(): TelegramWebApp | null {
+  if (typeof window === "undefined") return null;
+  return window.Telegram?.WebApp ?? null;
+}
+
+export function initTelegramMiniApp(): { isTelegram: boolean; performanceClass: string } {
+  const tg = getTelegramWebApp();
+  let performanceClass = "HIGH";
+
+  if (typeof navigator !== "undefined") {
+    const match = navigator.userAgent.match(/Telegram-Android\/[^)]*;\s*(LOW|AVERAGE|HIGH)\)/i);
+    if (match?.[1]) {
+      performanceClass = match[1].toUpperCase();
+      if (performanceClass === "LOW") {
+        document.documentElement.classList.add("perf-low");
+      }
+    }
+  }
+
+  if (!tg) return { isTelegram: false, performanceClass };
+
+  const applyTheme = () => {
+    const isDark = tg.colorScheme === "dark";
+    document.documentElement.classList.toggle("tg-dark", isDark);
+    try {
+      tg.setHeaderColor(isDark ? "#141114" : "#fffaf8");
+      tg.setBackgroundColor(isDark ? "#141114" : "#fffaf8");
+      tg.setBottomBarColor?.(isDark ? "#1e191f" : "#ffffff");
+    } catch {
+      // Older Bot API clients ignore unsupported color calls
+    }
+  };
+
+  tg.ready();
+  tg.expand();
+  applyTheme();
+  tg.onEvent("themeChanged", applyTheme);
+
+  return { isTelegram: Boolean(tg.initData), performanceClass };
+}
+
+export function hapticImpact(style: "light" | "medium" | "heavy" = "light") {
+  getTelegramWebApp()?.HapticFeedback?.impactOccurred(style);
+}
+
+export function hapticNotify(type: "success" | "error" | "warning") {
+  getTelegramWebApp()?.HapticFeedback?.notificationOccurred(type);
+}
+
+export function hapticSelect() {
+  getTelegramWebApp()?.HapticFeedback?.selectionChanged();
+}
+
+export function openExternalUrl(url: string) {
+  const tg = getTelegramWebApp();
+  if (tg && tg.initData) {
+    tg.openLink(url);
+  } else {
+    window.open(url, "_blank", "noopener,noreferrer");
+  }
+}
