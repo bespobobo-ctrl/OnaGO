@@ -20,6 +20,7 @@ import {
   CalendarDays,
   Play,
   BarChart3,
+  Wind,
 } from "lucide-react";
 import { Article, HomeFeed, Product, SegmentOption, UserProfile } from "@/lib/types";
 import { formatUZS } from "@/lib/api";
@@ -50,6 +51,62 @@ interface Props {
   onOpenProduct: (product: Product) => void;
   onOpenArticle: (article: Article) => void;
 }
+
+type MoodKey = "energetic" | "calm" | "tired" | "inspired";
+
+const MOOD_PRESETS: Record<
+  MoodKey,
+  {
+    label: string;
+    emoji: string;
+    eyebrow: string;
+    message: string;
+    actionLabel: string;
+    actionTab: TabKey;
+    scrim: string;
+  }
+> = {
+  energetic: {
+    label: "Quvnoq",
+    emoji: "✨",
+    eyebrow: "BUGUNGI ENERGIYA",
+    message: "Ajoyib kayfiyat! Farzandingiz bilan 15 daqiqa ijodiy o‘yin o‘ynash uchun eng zo‘r payt.",
+    actionLabel: "O‘yin g‘oyasini olish",
+    actionTab: "ai",
+    scrim:
+      "linear-gradient(115deg, rgba(194, 58, 106, 0.88) 0%, rgba(219, 98, 140, 0.68) 55%, rgba(212, 91, 132, 0.28) 100%)",
+  },
+  calm: {
+    label: "Xotirjam",
+    emoji: "🌿",
+    eyebrow: "SOKIN LAHZA",
+    message: "Xotirjam ona — baxtli oila. Bugun birgalikda qisqa ertak o‘qib, tinch kun o‘tkazing.",
+    actionLabel: "Bugungi maqola",
+    actionTab: "content",
+    scrim:
+      "linear-gradient(115deg, rgba(154, 68, 108, 0.9) 0%, rgba(190, 96, 136, 0.68) 55%, rgba(190, 96, 136, 0.3) 100%)",
+  },
+  tired: {
+    label: "Charchadim",
+    emoji: "☁️",
+    eyebrow: "O‘ZINGIZNI ASRANG",
+    message: "Bugun hamma ishga ulgurish shart emas. 1 daqiqa chuqur nafas olib, o‘zingizga dam bering.",
+    actionLabel: "OnaAI bilan suhbat",
+    actionTab: "ai",
+    scrim:
+      "linear-gradient(115deg, rgba(118, 56, 98, 0.92) 0%, rgba(158, 82, 126, 0.72) 55%, rgba(158, 82, 126, 0.34) 100%)",
+  },
+  inspired: {
+    label: "Ilhomli",
+    emoji: "💛",
+    eyebrow: "YANGI G‘OYA",
+    message: "Ilhom kelgan paytda uyda daromad topish yoki yangi reja boshlash uchun 20 daqiqa ajrating.",
+    actionLabel: "AI vositalarni ko‘rish",
+    actionTab: "ai",
+    scrim:
+      "linear-gradient(115deg, rgba(188, 72, 104, 0.88) 0%, rgba(224, 114, 134, 0.68) 55%, rgba(224, 114, 134, 0.28) 100%)",
+  },
+};
 
 function getCleanDisplayName(firstName?: string | null): string {
   if (!firstName) return "Aziz ona";
@@ -84,10 +141,41 @@ export function HomeTab({
   const [plannerDb, setPlannerDb] = useState<PlannerDatabase>({});
   const [plannerOpen, setPlannerOpen] = useState(false);
   const [quickQuery, setQuickQuery] = useState("");
+  const [mood, setMood] = useState<MoodKey>("calm");
+  const [breathing, setBreathing] = useState(false);
+  const [breathPhase, setBreathPhase] = useState<"in" | "hold" | "out">("in");
 
   useEffect(() => {
     setPlannerDb(loadPlannerDb());
+    const savedMood = localStorage.getItem(`onalar_mood_${toDateKey(new Date())}`) as MoodKey | null;
+    if (savedMood && MOOD_PRESETS[savedMood]) setMood(savedMood);
   }, []);
+
+  useEffect(() => {
+    if (!breathing) return;
+    const sequence: { phase: "in" | "hold" | "out"; ms: number }[] = [
+      { phase: "in", ms: 4000 },
+      { phase: "hold", ms: 2000 },
+      { phase: "out", ms: 4000 },
+    ];
+    let idx = 0;
+    let timer: ReturnType<typeof setTimeout>;
+    const run = () => {
+      setBreathPhase(sequence[idx].phase);
+      timer = setTimeout(() => {
+        idx = (idx + 1) % sequence.length;
+        run();
+      }, sequence[idx].ms);
+    };
+    run();
+    return () => clearTimeout(timer);
+  }, [breathing]);
+
+  const selectMood = (nextMood: MoodKey) => {
+    hapticSelect();
+    setMood(nextMood);
+    localStorage.setItem(`onalar_mood_${toDateKey(new Date())}`, nextMood);
+  };
 
   const updatePlannerDb = (next: PlannerDatabase) => {
     setPlannerDb(next);
@@ -269,42 +357,79 @@ export function HomeTab({
         </button>
       </form>
 
-      {/* LAYER 3: 2026 Editorial Hero Card with Luxury Blush Rose Background */}
-      <section className="relative overflow-hidden rounded-[30px] blossom-hero specular-rim p-5 text-white">
+      {/* LAYER 3: Unique Interactive Living Mood & Calm Breathing Hero */}
+      <section className="relative overflow-hidden rounded-[32px] blossom-hero specular-rim p-5 text-white">
         <img
           src="/images/hero-flowers.jpg"
           alt="Nafis atirgul foni"
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 h-full w-full object-cover object-[center_24%] scale-105 opacity-75"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover object-[center_24%] scale-105 opacity-75 transition-transform duration-700"
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0"
-          style={{
-            background:
-              "linear-gradient(108deg, rgba(186, 58, 102, 0.88) 0%, rgba(212, 91, 132, 0.68) 54%, rgba(212, 91, 132, 0.28) 100%)",
-          }}
+          className="pointer-events-none absolute inset-0 transition-all duration-500"
+          style={{ background: MOOD_PRESETS[mood].scrim }}
         />
-        <div className="pointer-events-none absolute -right-10 -top-10 h-36 w-36 rounded-full bg-white/20 blur-2xl" />
 
-        <div className="relative flex items-center justify-between gap-4">
+        {/* Top Row: Eyebrow + Breathing Mode Toggle + Habit Ring */}
+        <div className="relative flex items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
-            <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-white/80">
-              Bugungi fokus
-            </span>
-            <h1 className="mt-1.5 text-[17px] font-extrabold tracking-tight leading-snug">
-              {feed.daily_tip.replace(/[🌷❤️👶🧸🎨📚]/g, "").trim()}
-            </h1>
-            <button
-              type="button"
-              onClick={() => {
-                hapticImpact("medium");
-                onNavigate("shop");
-              }}
-              className="mt-4 pill-pearl inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-extrabold active:scale-95 transition"
-            >
-              Do‘konga o‘tish <ArrowRight className="w-3.5 h-3.5" />
-            </button>
+            <div className="flex items-center gap-2">
+              <span className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-white/85">
+                {MOOD_PRESETS[mood].eyebrow}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  hapticImpact("light");
+                  setBreathing((b) => !b);
+                }}
+                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold backdrop-blur-md border transition ${
+                  breathing
+                    ? "bg-white text-[#1f161a] border-white"
+                    : "bg-white/18 text-white border-white/25"
+                }`}
+              >
+                <Wind className="w-3 h-3" /> {breathing ? "To‘xtatish" : "Nafas mashqi"}
+              </button>
+            </div>
+
+            {breathing ? (
+              <div className="mt-4 mb-2 flex items-center gap-4">
+                <motion.div
+                  animate={{
+                    scale: breathPhase === "in" ? 1.28 : breathPhase === "hold" ? 1.28 : 0.88,
+                    opacity: breathPhase === "out" ? 0.78 : 1,
+                  }}
+                  transition={{ duration: breathPhase === "hold" ? 0.4 : 3.8, ease: "easeInOut" }}
+                  className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full ai-orb"
+                >
+                  <Wind className="w-5 h-5 text-[#b64068]" />
+                </motion.div>
+                <div>
+                  <div className="text-base font-extrabold tracking-tight">
+                    {breathPhase === "in"
+                      ? "Chuqur nafas oling..."
+                      : breathPhase === "hold"
+                      ? "2 soniya ushlab turing"
+                      : "Sekin nafas chiqaring..."}
+                  </div>
+                  <p className="text-[11px] text-white/85 mt-0.5">
+                    Yelkangizni bo‘sh qo‘ying, ko‘zingizni bir lahza yuming
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <motion.p
+                key={mood}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.25 }}
+                className="mt-2 text-[15px] font-bold tracking-tight leading-snug"
+              >
+                {MOOD_PRESETS[mood].message}
+              </motion.p>
+            )}
           </div>
 
           {/* Animated Circular Habit Ring (tap opens Planner) */}
@@ -315,9 +440,9 @@ export function HomeTab({
               setPlannerOpen(true);
             }}
             aria-label="Haftanoma va kunlik rejani ochish"
-            className="relative flex h-16 w-16 shrink-0 items-center justify-center active:scale-95 transition"
+            className="relative flex h-14 w-14 shrink-0 items-center justify-center active:scale-95 transition"
           >
-            <svg className="h-16 w-16 -rotate-90" viewBox="0 0 60 60">
+            <svg className="h-14 w-14 -rotate-90" viewBox="0 0 60 60">
               <circle
                 cx="30"
                 cy="30"
@@ -340,36 +465,53 @@ export function HomeTab({
               />
             </svg>
             <div className="absolute inset-0 flex flex-col items-center justify-center">
-              <span className="text-xs font-extrabold leading-none">
+              <span className="text-[11px] font-extrabold leading-none">
                 {completedToday}/{todayTasks.length}
               </span>
-              <span className="text-[9px] text-white/80 mt-0.5">reja</span>
+              <span className="text-[8px] text-white/80 mt-0.5">reja</span>
             </div>
           </button>
         </div>
-      </section>
 
-      {/* LAYER 4: Calm Separate Promo Ticket Strip */}
-      <section className="card-surface flex items-center justify-between gap-3 rounded-[22px] px-3.5 py-2.5">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full soft-surface text-[var(--app-primary)]">
-            <Tag className="w-3.5 h-3.5" />
-          </div>
-          <div className="min-w-0">
-            <div className="text-xs font-extrabold truncate">{feed.promo.title}</div>
-            <div className="text-[10px] text-[var(--app-muted)] truncate">
-              300 000 so‘mdan bepul yetkazish
-            </div>
-          </div>
+        {/* Interactive Mood Selector Bar */}
+        <div className="relative mt-4 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+          {(Object.keys(MOOD_PRESETS) as MoodKey[]).map((key) => {
+            const item = MOOD_PRESETS[key];
+            const active = mood === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => selectMood(key)}
+                className={`shrink-0 inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-[11px] font-bold transition active:scale-95 ${
+                  active
+                    ? "bg-white text-[#1f161a] shadow-md"
+                    : "bg-white/16 text-white/95 backdrop-blur-md border border-white/22"
+                }`}
+              >
+                <span>{item.emoji}</span>
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
         </div>
-        <button
-          type="button"
-          onClick={copyPromo}
-          className="shrink-0 inline-flex items-center gap-1 rounded-full soft-surface px-3 py-1.5 text-[11px] font-extrabold text-[var(--app-primary)] active:scale-95 transition"
-        >
-          {copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-          {feed.promo.code}
-        </button>
+
+        {/* Context-Aware Single Action */}
+        {!breathing && (
+          <div className="relative mt-3.5 flex items-center justify-between pt-2.5 border-t border-white/18">
+            <span className="text-[11px] text-white/80">Kayfiyatingizga mos tavsiya</span>
+            <button
+              type="button"
+              onClick={() => {
+                hapticImpact("light");
+                onNavigate(MOOD_PRESETS[mood].actionTab);
+              }}
+              className="inline-flex items-center gap-1 text-xs font-extrabold text-white active:opacity-75"
+            >
+              {MOOD_PRESETS[mood].actionLabel} <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
       </section>
 
       {/* Professional Weekly Planner & Live Timeline Preview Card */}
@@ -524,6 +666,29 @@ export function HomeTab({
             <div className="text-[10px] text-[var(--app-muted)] truncate w-full">{tile.sub}</div>
           </button>
         ))}
+      </section>
+
+      {/* Promo Ticket Strip placed right above Shop Products */}
+      <section className="card-surface flex items-center justify-between gap-3 rounded-[22px] px-3.5 py-2.5">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full soft-surface text-[var(--app-primary)]">
+            <Tag className="w-3.5 h-3.5" />
+          </div>
+          <div className="min-w-0">
+            <div className="text-xs font-extrabold truncate">{feed.promo.title}</div>
+            <div className="text-[10px] text-[var(--app-muted)] truncate">
+              300 000 so‘mdan bepul yetkazish
+            </div>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={copyPromo}
+          className="shrink-0 inline-flex items-center gap-1 rounded-full soft-surface px-3 py-1.5 text-[11px] font-extrabold text-[var(--app-primary)] active:scale-95 transition"
+        >
+          {copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+          {feed.promo.code}
+        </button>
       </section>
 
       {/* Curated Products */}
