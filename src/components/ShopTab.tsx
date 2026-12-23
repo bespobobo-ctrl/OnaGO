@@ -24,6 +24,8 @@ import {
   RotateCcw,
   MapPin,
   Snowflake,
+  ArrowUp,
+  CreditCard,
 } from "lucide-react";
 import { CartSummary, Category, Order, Product, UserProfile } from "@/lib/types";
 import { apiRequest, formatUZS } from "@/lib/api";
@@ -883,6 +885,89 @@ export function ShopTab({
           })}
         </div>
       )}
+
+      {/* PREMIUM SHOP FOOTER (CATALOG END + GUARANTEES + QUICK ACTIONS) */}
+      <footer className="pt-3 pb-16 space-y-3">
+        <div className="card-surface winter-card-frost rounded-[28px] p-4 space-y-3.5">
+          {/* End of catalog indicator + Back to top */}
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <div className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider text-[var(--app-primary)]">
+                <Sparkles className="w-3 h-3" />
+                <span>OnaGo Do‘koni</span>
+              </div>
+              <div className="text-xs font-extrabold mt-0.5">
+                {filtered.length > 0
+                  ? `Barcha ${filtered.length} ta mahsulot ko‘rsatildi`
+                  : "Katalog bo‘yicha natijalar"}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                hapticImpact("light");
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }}
+              aria-label="Yuqoriga qaytish"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full soft-surface text-[var(--app-ink)] active:scale-90 transition"
+            >
+              <ArrowUp className="w-4 h-4" />
+            </button>
+          </div>
+
+          {/* 3 Compact E-Commerce Guarantee Pillars */}
+          <div className="grid grid-cols-3 gap-2 text-center">
+            <div className="rounded-2xl soft-surface p-2.5 space-y-1">
+              <Truck className="w-4 h-4 mx-auto text-[var(--app-primary)]" />
+              <div className="text-[10px] font-extrabold leading-tight">24 soatda</div>
+              <div className="text-[9px] text-[var(--app-muted)]">300k dan bepul</div>
+            </div>
+            <div className="rounded-2xl soft-surface p-2.5 space-y-1">
+              <ShieldCheck className="w-4 h-4 mx-auto text-[var(--app-sage)]" />
+              <div className="text-[10px] font-extrabold leading-tight">Sifat kafolati</div>
+              <div className="text-[9px] text-[var(--app-muted)]">7 kun qaytarish</div>
+            </div>
+            <div className="rounded-2xl soft-surface p-2.5 space-y-1">
+              <CreditCard className="w-4 h-4 mx-auto text-amber-400" />
+              <div className="text-[10px] font-extrabold leading-tight">Qulay to‘lov</div>
+              <div className="text-[9px] text-[var(--app-muted)]">Click • Payme</div>
+            </div>
+          </div>
+
+          {/* Dual Action Pills */}
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                hapticSelect();
+                setSnowflakeOpen(true);
+              }}
+              className="flex items-center justify-center gap-1.5 rounded-full blossom-hero specular-rim py-2.5 text-[11px] font-extrabold text-white active:scale-95 transition"
+            >
+              <Snowflake className="w-3.5 h-3.5" />
+              <span>Qor sovg‘alari ({wallet.balance})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                hapticSelect();
+                openExternalUrl(
+                  `https://t.me/${process.env.NEXT_PUBLIC_BOT_USERNAME || "OnaGo_bot"}`
+                );
+              }}
+              className="flex items-center justify-center gap-1.5 rounded-full soft-surface py-2.5 text-[11px] font-extrabold text-[var(--app-ink)] active:scale-95 transition"
+            >
+              <PhoneCall className="w-3.5 h-3.5 text-[var(--app-primary)]" />
+              <span>Operator yordami</span>
+            </button>
+          </div>
+
+          {/* Subtle Copyright Line */}
+          <div className="border-t border-[var(--app-border-subtle)] pt-2.5 text-center text-[10px] text-[var(--app-muted)]">
+            OnaGo • O‘zbekiston onalari uchun ishonchli tanlov
+          </div>
+        </div>
+      </footer>
 
       {/* FLOATING CHECKOUT BAR (always reachable while scrolling!) */}
       <AnimatePresence>
