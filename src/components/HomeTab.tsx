@@ -246,10 +246,23 @@ export function HomeTab({
         </button>
       </form>
 
-      {/* LAYER 3: 2026 Editorial Hero Card (Focused, Luminous, Interactive Progress Ring) */}
+      {/* LAYER 3: 2026 Editorial Hero Card with Luxury Blush Rose Background */}
       <section className="relative overflow-hidden rounded-[30px] blossom-hero specular-rim p-5 text-white">
-        <div className="pointer-events-none absolute -right-10 -top-10 h-36 w-36 rounded-full bg-white/25 blur-2xl" />
-        <div className="pointer-events-none absolute -left-8 bottom-0 h-28 w-28 rounded-full bg-pink-200/30 blur-2xl" />
+        <img
+          src="/images/hero-flowers.jpg"
+          alt="Nafis atirgul foni"
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover object-[center_24%] scale-105 opacity-75"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background:
+              "linear-gradient(108deg, rgba(186, 58, 102, 0.88) 0%, rgba(212, 91, 132, 0.68) 54%, rgba(212, 91, 132, 0.28) 100%)",
+          }}
+        />
+        <div className="pointer-events-none absolute -right-10 -top-10 h-36 w-36 rounded-full bg-white/20 blur-2xl" />
 
         <div className="relative flex items-center justify-between gap-4">
           <div className="min-w-0 flex-1">
