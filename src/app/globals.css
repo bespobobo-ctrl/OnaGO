@@ -1,45 +1,73 @@
 @import "tailwindcss";
 
 :root {
-  --app-bg: #fffaf8;
-  --app-surface: #ffffff;
-  --app-surface-soft: #fff2f5;
-  --app-text: #22181c;
-  --app-muted: #76636b;
-  --app-border: #f2e2e7;
-  --app-primary: #d94f70;
-  --app-primary-dark: #b93a59;
+  /* Dreamy Blossom Glassmorphism Palette (extracted from reference) */
+  --app-bg: #fde9f0;
+  --app-bg-mid: #f9d5e3;
+  --app-bg-deep: #f1b6cd;
+  --app-surface: rgba(255, 255, 255, 0.76);
+  --app-surface-strong: rgba(255, 255, 255, 0.9);
+  --app-surface-soft: rgba(255, 240, 246, 0.72);
+  --app-text: #1f161a;
+  --app-muted: #6f5560;
+  --app-border: rgba(255, 255, 255, 0.78);
+  --app-border-subtle: rgba(212, 91, 132, 0.16);
+  --app-primary: #d45b84;
+  --app-primary-dark: #b64068;
+  --app-ink: #1e171a;
   --app-sage: #248466;
-  --app-amber: #d9822b;
+  --app-amber: #d17c2b;
+  --app-shadow: 0 14px 36px -12px rgba(186, 86, 124, 0.22);
 }
 
 html.tg-dark {
-  --app-bg: #141114;
-  --app-surface: #1e191f;
-  --app-surface-soft: #2b2128;
-  --app-text: #faf3f6;
-  --app-muted: #b5a3ab;
-  --app-border: #332931;
-  --app-primary: #f06788;
-  --app-primary-dark: #d94f70;
-  --app-sage: #38b68c;
-  --app-amber: #f3a84f;
+  --app-bg: #171015;
+  --app-bg-mid: #21151d;
+  --app-bg-deep: #2c1a25;
+  --app-surface: rgba(38, 26, 34, 0.76);
+  --app-surface-strong: rgba(46, 31, 41, 0.92);
+  --app-surface-soft: rgba(66, 40, 56, 0.65);
+  --app-text: #fdf4f7;
+  --app-muted: #c2a5b2;
+  --app-border: rgba(255, 210, 226, 0.14);
+  --app-border-subtle: rgba(240, 128, 166, 0.2);
+  --app-primary: #f07ea5;
+  --app-primary-dark: #d95d87;
+  --app-ink: #fdf4f7;
+  --app-sage: #42c299;
+  --app-amber: #f3ae59;
+  --app-shadow: 0 18px 42px -14px rgba(0, 0, 0, 0.55);
 }
 
 body {
   font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   background-color: var(--app-bg);
+  background-image:
+    radial-gradient(circle at 14% 12%, rgba(255, 255, 255, 0.85) 0%, transparent 42%),
+    radial-gradient(circle at 86% 24%, rgba(242, 166, 196, 0.55) 0%, transparent 48%),
+    radial-gradient(circle at 50% 88%, rgba(236, 152, 184, 0.52) 0%, transparent 55%),
+    linear-gradient(180deg, var(--app-bg) 0%, var(--app-bg-mid) 52%, var(--app-bg-deep) 100%);
+  background-attachment: fixed;
   color: var(--app-text);
   min-height: var(--tg-viewport-stable-height, 100vh);
   padding-top: calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px));
-  padding-bottom: calc(var(--tg-safe-area-inset-bottom, 0px) + 84px);
+  padding-bottom: calc(var(--tg-safe-area-inset-bottom, 0px) + 96px);
   overflow-x: hidden;
   -webkit-tap-highlight-color: transparent;
+}
+
+html.tg-dark body {
+  background-image:
+    radial-gradient(circle at 18% 12%, rgba(212, 91, 132, 0.22) 0%, transparent 45%),
+    radial-gradient(circle at 84% 30%, rgba(164, 72, 114, 0.24) 0%, transparent 48%),
+    radial-gradient(circle at 50% 90%, rgba(224, 122, 158, 0.18) 0%, transparent 55%),
+    linear-gradient(180deg, var(--app-bg) 0%, var(--app-bg-mid) 55%, var(--app-bg-deep) 100%);
 }
 
 /* Smooth low-perf Android fallback per Telegram Design Guidelines */
 html.perf-low * {
   backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
   transition-duration: 0ms !important;
   animation-duration: 0ms !important;
 }
@@ -52,11 +80,60 @@ html.perf-low * {
   scrollbar-width: none;
 }
 
+/* Frosted Glass Card */
 .card-surface {
   background: var(--app-surface);
+  backdrop-filter: blur(22px) saturate(165%);
+  -webkit-backdrop-filter: blur(22px) saturate(165%);
   border: 1px solid var(--app-border);
+  box-shadow: var(--app-shadow);
+}
+
+.glass-strong {
+  background: var(--app-surface-strong);
+  backdrop-filter: blur(26px) saturate(180%);
+  -webkit-backdrop-filter: blur(26px) saturate(180%);
+  border: 1px solid var(--app-border);
+  box-shadow: var(--app-shadow);
 }
 
 .soft-surface {
   background: var(--app-surface-soft);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--app-border-subtle);
+}
+
+/* Reference-inspired dreamy rose hero aura */
+.blossom-hero {
+  background:
+    radial-gradient(circle at 75% 22%, rgba(255, 255, 255, 0.55) 0%, transparent 45%),
+    radial-gradient(circle at 18% 85%, rgba(255, 232, 240, 0.45) 0%, transparent 50%),
+    linear-gradient(145deg, #e57fa3 0%, #d45b84 48%, #c74f79 100%);
+  box-shadow: 0 22px 44px -16px rgba(196, 74, 118, 0.48);
+}
+
+/* Pearl white editorial CTA button (like "Go Next ->" in reference) */
+.pill-pearl {
+  background: rgba(255, 255, 255, 0.94);
+  color: #1f161a;
+  box-shadow: 0 10px 24px -8px rgba(130, 48, 78, 0.28);
+}
+
+/* Luminous dark circular action button (like reference mic/close buttons) */
+.ink-button {
+  background: var(--app-ink);
+  color: #ffffff;
+  box-shadow: 0 10px 22px -8px rgba(31, 22, 26, 0.45);
+}
+
+html.tg-dark .ink-button {
+  background: #f07ea5;
+  color: #171015;
+}
+
+/* Luminous AI Assistant Orb */
+.ai-orb {
+  background: radial-gradient(circle at 35% 35%, #ffffff 0%, #ffd6e6 42%, #e67fa4 100%);
+  box-shadow: 0 0 24px rgba(255, 255, 255, 0.85), 0 0 42px rgba(230, 127, 164, 0.55);
 }

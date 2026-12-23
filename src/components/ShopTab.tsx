@@ -125,7 +125,7 @@ export function ShopTab({
         <button
           type="button"
           onClick={openCartDrawer}
-          className="relative inline-flex items-center gap-1.5 rounded-2xl bg-[var(--app-primary)] px-3.5 py-2 text-xs font-bold text-white shadow-md shadow-rose-500/20"
+          className="relative inline-flex items-center gap-1.5 rounded-full ink-button px-4 py-2.5 text-xs font-bold active:scale-95 transition"
         >
           <ShoppingCart className="w-4 h-4" />
           <span>Savatcha</span>
@@ -159,7 +159,7 @@ export function ShopTab({
           }}
           className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
             activeCategory === null
-              ? "bg-[var(--app-primary)] text-white"
+              ? "bg-[var(--app-ink)] text-white shadow-sm"
               : "card-surface text-[var(--app-muted)]"
           }`}
         >
@@ -175,7 +175,7 @@ export function ShopTab({
             }}
             className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
               activeCategory === cat.id
-                ? "bg-[var(--app-primary)] text-white"
+                ? "bg-[var(--app-ink)] text-white shadow-sm"
                 : "card-surface text-[var(--app-muted)]"
             }`}
           >
@@ -189,7 +189,7 @@ export function ShopTab({
         {filtered.map((product) => {
           const qty = getQtyInCart(product.id);
           return (
-            <div key={product.id} className="card-surface overflow-hidden rounded-2xl flex flex-col">
+            <div key={product.id} className="card-surface overflow-hidden rounded-[26px] flex flex-col">
               <div className="relative aspect-[4/3] bg-rose-50/40">
                 <img
                   src={product.image_url}
@@ -270,7 +270,7 @@ export function ShopTab({
                         hapticImpact("medium");
                         onUpdateCart(product.id, 1);
                       }}
-                      className="mt-2 w-full rounded-xl bg-[var(--app-primary)] py-2 text-xs font-bold text-white active:scale-[0.98]"
+                      className="mt-2 w-full rounded-full ink-button py-2 text-xs font-bold active:scale-[0.98] transition"
                     >
                       Savatchaga
                     </button>

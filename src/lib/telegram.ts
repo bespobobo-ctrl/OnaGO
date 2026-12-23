@@ -77,9 +77,9 @@ export function initTelegramMiniApp(): { isTelegram: boolean; performanceClass: 
     const isDark = tg.colorScheme === "dark";
     document.documentElement.classList.toggle("tg-dark", isDark);
     try {
-      tg.setHeaderColor(isDark ? "#141114" : "#fffaf8");
-      tg.setBackgroundColor(isDark ? "#141114" : "#fffaf8");
-      tg.setBottomBarColor?.(isDark ? "#1e191f" : "#ffffff");
+      tg.setHeaderColor(isDark ? "#171015" : "#fde9f0");
+      tg.setBackgroundColor(isDark ? "#171015" : "#fde9f0");
+      tg.setBottomBarColor?.(isDark ? "#21151d" : "#f9d5e3");
     } catch {
       // Older Bot API clients ignore unsupported color calls
     }

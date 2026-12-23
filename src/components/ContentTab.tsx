@@ -47,16 +47,16 @@ export function ContentTab({
       </div>
 
       {/* Sub-tabs */}
-      <div className="grid grid-cols-2 gap-2 rounded-2xl soft-surface p-1">
+      <div className="grid grid-cols-2 gap-1.5 rounded-full card-surface p-1">
         <button
           type="button"
           onClick={() => {
             hapticSelect();
             setSubTab("articles");
           }}
-          className={`flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold transition ${
+          className={`flex items-center justify-center gap-1.5 rounded-full py-2 text-xs font-bold transition ${
             subTab === "articles"
-              ? "bg-[var(--app-surface)] text-[var(--app-primary)] shadow-sm"
+              ? "bg-[var(--app-ink)] text-white shadow-sm"
               : "text-[var(--app-muted)]"
           }`}
         >
@@ -68,9 +68,9 @@ export function ContentTab({
             hapticSelect();
             setSubTab("calendar");
           }}
-          className={`flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold transition ${
+          className={`flex items-center justify-center gap-1.5 rounded-full py-2 text-xs font-bold transition ${
             subTab === "calendar"
-              ? "bg-[var(--app-surface)] text-[var(--app-primary)] shadow-sm"
+              ? "bg-[var(--app-ink)] text-white shadow-sm"
               : "text-[var(--app-muted)]"
           }`}
         >
@@ -91,7 +91,7 @@ export function ContentTab({
                 }}
                 className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold ${
                   category === cat
-                    ? "bg-[var(--app-primary)] text-white"
+                    ? "bg-[var(--app-ink)] text-white shadow-sm"
                     : "card-surface text-[var(--app-muted)]"
                 }`}
               >
@@ -105,7 +105,7 @@ export function ContentTab({
               <div
                 key={article.id}
                 onClick={() => onSelectArticle(article)}
-                className="card-surface overflow-hidden rounded-2xl cursor-pointer transition active:scale-[0.99]"
+                className="card-surface overflow-hidden rounded-[26px] cursor-pointer transition active:scale-[0.99]"
               >
                 <img
                   src={article.image_url}

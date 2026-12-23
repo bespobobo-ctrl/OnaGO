@@ -96,8 +96,8 @@ export function ProfileTab({
   return (
     <div className="space-y-5 px-4 pb-6 pt-3">
       {/* Profile Header */}
-      <section className="card-surface rounded-3xl p-4 flex items-center gap-3.5">
-        <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-[#d94f70] to-[#f09b7c] text-xl font-extrabold text-white">
+      <section className="card-surface rounded-[28px] p-4 flex items-center gap-3.5">
+        <div className="flex h-14 w-14 items-center justify-center rounded-full blossom-hero text-xl font-extrabold text-white">
           {user.first_name.charAt(0).toUpperCase()}
         </div>
         <div className="flex-1 min-w-0">
@@ -126,7 +126,7 @@ export function ProfileTab({
         <button
           type="button"
           onClick={onOpenAdmin}
-          className="w-full flex items-center justify-between rounded-2xl bg-gradient-to-r from-[#22181c] to-[#3d2530] p-4 text-white shadow-lg"
+          className="w-full flex items-center justify-between rounded-[26px] bg-[#1f161a] p-4 text-white shadow-xl"
         >
           <div className="flex items-center gap-3">
             <Shield className="w-5 h-5 text-rose-300" />
