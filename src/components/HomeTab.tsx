@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import {
   ShoppingBag,
@@ -48,6 +48,18 @@ export function HomeTab({
   const [copied, setCopied] = useState(false);
   const [checkedIds, setCheckedIds] = useState<string[]>(["water"]);
 
+  useEffect(() => {
+    const todayKey = `onalar_checklist_${new Date().toISOString().slice(0, 10)}`;
+    const saved = localStorage.getItem(todayKey);
+    if (saved) {
+      try {
+        setCheckedIds(JSON.parse(saved));
+      } catch {
+        // ignore
+      }
+    }
+  }, []);
+
   if (!feed) {
     return (
       <div className="space-y-4 p-4 animate-pulse">
@@ -70,9 +82,13 @@ export function HomeTab({
 
   const toggleCheck = (id: string) => {
     hapticImpact("light");
-    setCheckedIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
-    );
+    setCheckedIds((prev) => {
+      const next = prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id];
+      const todayKey = `onalar_checklist_${new Date().toISOString().slice(0, 10)}`;
+      localStorage.setItem(todayKey, JSON.stringify(next));
+      if (next.length === DEFAULT_CHECKLIST.length) hapticNotify("success");
+      return next;
+    });
   };
 
   return (
@@ -171,8 +187,8 @@ export function HomeTab({
           {[
             {
               tab: "ai" as TabKey,
-              title: "OnaAI Yordamchi",
-              sub: "O‘zbekcha aqlli suhbat",
+              title: "OnaAI Chat",
+              sub: "O‘zbekcha yordamchi",
               icon: Sparkles,
             },
             {

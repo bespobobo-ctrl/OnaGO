@@ -56,7 +56,7 @@ export function ContentTab({
           }}
           className={`flex items-center justify-center gap-1.5 rounded-full py-2 text-xs font-bold transition ${
             subTab === "articles"
-              ? "bg-[var(--app-ink)] text-white shadow-sm"
+              ? "bg-[var(--app-ink)] text-[var(--app-ink-contrast)] shadow-sm"
               : "text-[var(--app-muted)]"
           }`}
         >
@@ -70,7 +70,7 @@ export function ContentTab({
           }}
           className={`flex items-center justify-center gap-1.5 rounded-full py-2 text-xs font-bold transition ${
             subTab === "calendar"
-              ? "bg-[var(--app-ink)] text-white shadow-sm"
+              ? "bg-[var(--app-ink)] text-[var(--app-ink-contrast)] shadow-sm"
               : "text-[var(--app-muted)]"
           }`}
         >
@@ -91,7 +91,7 @@ export function ContentTab({
                 }}
                 className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold ${
                   category === cat
-                    ? "bg-[var(--app-ink)] text-white shadow-sm"
+                    ? "bg-[var(--app-ink)] text-[var(--app-ink-contrast)] shadow-sm"
                     : "card-surface text-[var(--app-muted)]"
                 }`}
               >

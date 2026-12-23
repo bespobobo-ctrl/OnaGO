@@ -38,7 +38,7 @@ export function BottomNav({ activeTab, cartCount, onChange }: Props) {
                 onChange(key);
               }}
               className={`relative flex flex-1 flex-col items-center justify-center gap-0.5 rounded-[22px] py-2 transition-colors ${
-                active ? "text-white" : "text-[var(--app-muted)] hover:text-[var(--app-text)]"
+                active ? "text-[var(--app-ink-contrast)]" : "text-[var(--app-muted)] hover:text-[var(--app-text)]"
               }`}
             >
               {active && (

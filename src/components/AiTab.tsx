@@ -108,7 +108,7 @@ export function AiTab({ chatMessages, aiTools, aiNews, onChatUpdated }: Props) {
             }}
             className={`flex items-center justify-center gap-1 rounded-full py-2 text-[11px] font-bold transition ${
               subTab === t.id
-                ? "bg-[var(--app-ink)] text-white shadow-sm"
+                ? "bg-[var(--app-ink)] text-[var(--app-ink-contrast)] shadow-sm"
                 : "text-[var(--app-muted)]"
             }`}
           >

@@ -1,3 +1,4 @@
+import { getTelegramWebApp } from "./telegram";
 import {
   AIChatMessage,
   AINews,
@@ -311,11 +312,20 @@ interface LocalState {
 const STORAGE_KEY = "onalar_dokoni_standalone_v1";
 
 function loadState(): LocalState {
+  const tgUser = getTelegramWebApp()?.initDataUnsafe?.user;
   if (typeof window !== "undefined") {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       try {
-        return JSON.parse(raw) as LocalState;
+        const parsed = JSON.parse(raw) as LocalState;
+        if (tgUser) {
+          parsed.user.telegram_id = tgUser.id;
+          parsed.user.first_name = tgUser.first_name || parsed.user.first_name;
+          parsed.user.last_name = tgUser.last_name ?? parsed.user.last_name;
+          parsed.user.username = tgUser.username ?? parsed.user.username;
+          parsed.user.photo_url = tgUser.photo_url ?? parsed.user.photo_url;
+        }
+        return parsed;
       } catch {
         // reset
       }
@@ -324,10 +334,11 @@ function loadState(): LocalState {
   return {
     user: {
       id: 1,
-      telegram_id: 123456789,
-      first_name: "Madina",
-      last_name: "Karimova",
-      username: "madina_ona",
+      telegram_id: tgUser?.id || 123456789,
+      first_name: tgUser?.first_name || "Aziz ona",
+      last_name: tgUser?.last_name || null,
+      username: tgUser?.username || null,
+      photo_url: tgUser?.photo_url || null,
       segment: null,
       is_admin: true,
       notify_daily_tip: true,

@@ -159,7 +159,7 @@ export function ShopTab({
           }}
           className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
             activeCategory === null
-              ? "bg-[var(--app-ink)] text-white shadow-sm"
+              ? "bg-[var(--app-ink)] text-[var(--app-ink-contrast)] shadow-sm"
               : "card-surface text-[var(--app-muted)]"
           }`}
         >
@@ -175,7 +175,7 @@ export function ShopTab({
             }}
             className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
               activeCategory === cat.id
-                ? "bg-[var(--app-ink)] text-white shadow-sm"
+                ? "bg-[var(--app-ink)] text-[var(--app-ink-contrast)] shadow-sm"
                 : "card-surface text-[var(--app-muted)]"
             }`}
           >
