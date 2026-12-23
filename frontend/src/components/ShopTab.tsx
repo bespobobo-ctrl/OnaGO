@@ -346,7 +346,7 @@ export function ShopTab({
                 Savatchaga qo‘shish
               </button>
               <a
-                href={`https://t.me/${process.env.NEXT_PUBLIC_BOT_USERNAME || "OnalarDokoniBot"}`}
+                href={`https://t.me/${process.env.NEXT_PUBLIC_BOT_USERNAME || "OnaGo_bot"}`}
                 target="_blank"
                 rel="noreferrer"
                 className="flex items-center justify-center rounded-2xl card-surface px-4 text-xs font-bold"
