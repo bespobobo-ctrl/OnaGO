@@ -21,6 +21,9 @@ import {
   Play,
   BarChart3,
   Wind,
+  Salad,
+  Brain,
+  Stethoscope,
 } from "lucide-react";
 import { Article, HomeFeed, Product, SegmentOption, UserProfile } from "@/lib/types";
 import { formatUZS } from "@/lib/api";
@@ -35,6 +38,7 @@ import {
   toDateKey,
 } from "@/lib/plannerStore";
 import { MotherPlanner } from "./MotherPlanner";
+import { SpecialistHub, SpecialistRole } from "./SpecialistHub";
 import { TabKey } from "./BottomNav";
 
 interface Props {
@@ -140,6 +144,7 @@ export function HomeTab({
   const [copied, setCopied] = useState(false);
   const [plannerDb, setPlannerDb] = useState<PlannerDatabase>({});
   const [plannerOpen, setPlannerOpen] = useState(false);
+  const [activeSpecialist, setActiveSpecialist] = useState<SpecialistRole | null>(null);
   const [quickQuery, setQuickQuery] = useState("");
   const [mood, setMood] = useState<MoodKey>("calm");
   const [breathing, setBreathing] = useState(false);
@@ -671,6 +676,46 @@ export function HomeTab({
         ))}
       </section>
 
+      {/* 3 Matching Specialist Tiles: Dietolog, Psixolog, Muolaja */}
+      <section className="grid grid-cols-3 gap-2.5">
+        {[
+          {
+            role: "dietolog" as SpecialistRole,
+            title: "Dietolog",
+            sub: "To‘g‘ri ovqatlanish",
+            icon: Salad,
+          },
+          {
+            role: "psixolog" as SpecialistRole,
+            title: "Psixolog",
+            sub: "Ruhiy tayanch",
+            icon: Brain,
+          },
+          {
+            role: "muolaja" as SpecialistRole,
+            title: "Muolaja",
+            sub: "Parvarish & yordam",
+            icon: Stethoscope,
+          },
+        ].map((sp) => (
+          <button
+            key={sp.role}
+            type="button"
+            onClick={() => {
+              hapticImpact("light");
+              setActiveSpecialist(sp.role);
+            }}
+            className="card-surface flex flex-col items-start rounded-[22px] p-3 text-left active:scale-[0.97] transition"
+          >
+            <div className="flex h-8 w-8 items-center justify-center rounded-full ink-button">
+              <sp.icon className="w-3.5 h-3.5" />
+            </div>
+            <div className="mt-2 text-xs font-extrabold truncate w-full">{sp.title}</div>
+            <div className="text-[10px] text-[var(--app-muted)] truncate w-full">{sp.sub}</div>
+          </button>
+        ))}
+      </section>
+
       {/* Promo Ticket Strip placed right above Shop Products */}
       <section className="card-surface flex items-center justify-between gap-3 rounded-[22px] px-3.5 py-2.5">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -782,6 +827,13 @@ export function HomeTab({
           onClose={() => setPlannerOpen(false)}
         />
       )}
+
+      {activeSpecialist && (
+        <SpecialistHub
+          role={activeSpecialist}
+          onClose={() => setActiveSpecialist(null)}
+        />
+      )}
     </motion.div>
           ))}
         </div>
@@ -870,6 +922,13 @@ export function HomeTab({
           db={plannerDb}
           onUpdateDb={updatePlannerDb}
           onClose={() => setPlannerOpen(false)}
+        />
+      )}
+
+      {activeSpecialist && (
+        <SpecialistHub
+          role={activeSpecialist}
+          onClose={() => setActiveSpecialist(null)}
         />
       )}
     </motion.div>
