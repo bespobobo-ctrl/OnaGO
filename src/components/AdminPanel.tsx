@@ -205,18 +205,29 @@ export function AdminPanel({ categories, onClose, onDataChanged }: Props) {
                   <div className="text-[11px] text-[var(--app-muted)]">
                     📞 {ord.customer_phone} • 📍 {ord.delivery_address}
                   </div>
-                  <select
-                    value={ord.status}
-                    onChange={(e) => changeOrderStatus(ord.id, e.target.value)}
-                    className="w-full rounded-xl soft-surface px-3 py-2 text-xs font-bold outline-none"
-                  >
-                    <option value="accepted">Qabul qilindi</option>
-                    <option value="confirmed">Tasdiqlandi</option>
-                    <option value="preparing">Tayyorlanmoqda</option>
-                    <option value="delivering">Yetkazilmoqda</option>
-                    <option value="completed">Yakunlandi</option>
-                    <option value="cancelled">Bekor qilindi</option>
-                  </select>
+                  <div className="flex flex-wrap gap-1.5">
+                    {[
+                      ["accepted", "Qabul qilindi"],
+                      ["confirmed", "Tasdiqlandi"],
+                      ["preparing", "Tayyorlanmoqda"],
+                      ["delivering", "Yetkazilmoqda"],
+                      ["completed", "Yakunlandi"],
+                      ["cancelled", "Bekor"],
+                    ].map(([stKey, stLabel]) => (
+                      <button
+                        key={stKey}
+                        type="button"
+                        onClick={() => changeOrderStatus(ord.id, stKey)}
+                        className={`rounded-full px-2.5 py-1 text-[10px] font-bold transition ${
+                          ord.status === stKey
+                            ? "bg-[var(--app-ink)] text-[var(--app-ink-contrast)]"
+                            : "soft-surface text-[var(--app-muted)]"
+                        }`}
+                      >
+                        {stLabel}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               ))
             )}
@@ -232,26 +243,29 @@ export function AdminPanel({ categories, onClose, onDataChanged }: Props) {
               placeholder="Mahsulot nomi"
               className="w-full rounded-xl border border-[var(--app-border)] bg-transparent px-3 py-2.5"
             />
-            <div className="flex gap-2">
-              <input
-                required
-                type="number"
-                value={price}
-                onChange={(e) => setPrice(e.target.value)}
-                placeholder="Narxi (so'm)"
-                className="flex-1 rounded-xl border border-[var(--app-border)] bg-transparent px-3 py-2.5"
-              />
-              <select
-                value={catId}
-                onChange={(e) => setCatId(Number(e.target.value))}
-                className="flex-1 rounded-xl border border-[var(--app-border)] bg-[var(--app-surface)] px-3 py-2.5"
-              >
-                {categories.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
+            <input
+              required
+              type="number"
+              value={price}
+              onChange={(e) => setPrice(e.target.value)}
+              placeholder="Narxi (so'm)"
+              className="w-full rounded-xl border border-[var(--app-border)] bg-transparent px-3 py-2.5"
+            />
+            <div className="flex flex-wrap gap-1.5">
+              {categories.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => setCatId(c.id)}
+                  className={`rounded-full px-2.5 py-1 text-[11px] font-bold transition ${
+                    catId === c.id
+                      ? "bg-[var(--app-ink)] text-[var(--app-ink-contrast)]"
+                      : "soft-surface text-[var(--app-muted)]"
+                  }`}
+                >
+                  {c.icon} {c.name}
+                </button>
+              ))}
             </div>
             <textarea
               required

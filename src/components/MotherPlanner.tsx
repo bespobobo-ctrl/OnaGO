@@ -262,47 +262,88 @@ export function MotherPlanner({ db, onUpdateDb, onClose }: Props) {
               </button>
             </div>
 
-            {/* New Task Form */}
+            {/* New Task Form (100% custom mobile UI - zero ugly native select) */}
             {adding && (
-              <form onSubmit={handleAddTask} className="card-surface rounded-[24px] p-3.5 space-y-2.5 text-xs">
+              <form onSubmit={handleAddTask} className="card-surface rounded-[24px] p-4 space-y-3 text-xs">
                 <input
                   required
                   value={newTitle}
                   onChange={(e) => setNewTitle(e.target.value)}
                   placeholder="Vazifa nomi (masalan: Bolalar bilan rasm chizish)"
-                  className="w-full rounded-xl border border-[var(--app-border-subtle)] bg-transparent px-3 py-2 outline-none"
+                  className="w-full rounded-2xl border border-[var(--app-border-subtle)] bg-transparent px-3.5 py-2.5 outline-none focus:border-[var(--app-primary)]"
                 />
-                <div className="grid grid-cols-3 gap-2">
-                  <select
-                    value={newCategory}
-                    onChange={(e) => setNewCategory(e.target.value as TaskCategory)}
-                    className="rounded-xl border border-[var(--app-border-subtle)] bg-[var(--app-surface-strong)] px-2 py-2 outline-none"
-                  >
-                    {CATEGORIES.map((c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
-                  </select>
-                  <input
-                    type="time"
-                    value={newTime}
-                    onChange={(e) => setNewTime(e.target.value)}
-                    className="rounded-xl border border-[var(--app-border-subtle)] bg-transparent px-2 py-2 outline-none"
-                  />
-                  <input
-                    type="number"
-                    min={5}
-                    max={180}
-                    value={newDuration}
-                    onChange={(e) => setNewDuration(e.target.value)}
-                    placeholder="Daq"
-                    className="rounded-xl border border-[var(--app-border-subtle)] bg-transparent px-2 py-2 outline-none"
-                  />
+
+                {/* Custom Category Chips */}
+                <div className="space-y-1.5">
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--app-muted)]">
+                    Yo‘nalish
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {CATEGORIES.map((c) => {
+                      const active = newCategory === c;
+                      return (
+                        <button
+                          key={c}
+                          type="button"
+                          onClick={() => {
+                            hapticSelect();
+                            setNewCategory(c);
+                          }}
+                          className={`rounded-xl py-2 px-2.5 text-[11px] font-bold transition border ${
+                            active
+                              ? "bg-[var(--app-ink)] text-[var(--app-ink-contrast)] border-transparent shadow-sm"
+                              : "soft-surface text-[var(--app-text)] border-[var(--app-border-subtle)]"
+                          }`}
+                        >
+                          {c}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
+
+                {/* Custom Time & Duration Chips */}
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-1">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--app-muted)]">
+                      Soat
+                    </div>
+                    <input
+                      type="time"
+                      value={newTime}
+                      onChange={(e) => setNewTime(e.target.value)}
+                      className="w-full rounded-xl border border-[var(--app-border-subtle)] bg-transparent px-3 py-2 font-bold outline-none focus:border-[var(--app-primary)]"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--app-muted)]">
+                      Davomiyligi (daq)
+                    </div>
+                    <div className="flex gap-1">
+                      {["10", "15", "20", "30"].map((d) => (
+                        <button
+                          key={d}
+                          type="button"
+                          onClick={() => {
+                            hapticSelect();
+                            setNewDuration(d);
+                          }}
+                          className={`flex-1 rounded-xl py-2 text-[11px] font-bold transition ${
+                            newDuration === d
+                              ? "bg-[var(--app-primary)] text-white"
+                              : "soft-surface text-[var(--app-muted)]"
+                          }`}
+                        >
+                          {d}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
                 <button
                   type="submit"
-                  className="w-full rounded-full bg-[var(--app-primary)] py-2.5 font-bold text-white"
+                  className="w-full rounded-full ink-button py-3 font-extrabold active:scale-[0.98] transition"
                 >
                   Timeline ga qo‘shish
                 </button>

@@ -488,17 +488,36 @@ export function ShopTab({
                     />
                   )}
 
-                  <select
-                    value={paymentMethod}
-                    onChange={(e) => setPaymentMethod(e.target.value)}
-                    className="w-full rounded-xl card-surface px-3.5 py-2.5 text-xs outline-none"
-                  >
-                    <option value="cash">Yetkazib berganda naqd to‘lov</option>
-                    <option value="card_transfer">Karta orqali o‘tkazma (operator tasdig‘i)</option>
-                    <option value="click">Click (tayyor integratsiya)</option>
-                    <option value="payme">Payme (tayyor integratsiya)</option>
-                    <option value="telegram_stars">Telegram Stars ⭐</option>
-                  </select>
+                  <div className="space-y-1.5">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--app-muted)]">
+                      To‘lov usuli
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {[
+                        { id: "cash", label: "💵 Naqd to‘lov" },
+                        { id: "card_transfer", label: "💳 Karta o‘tkazma" },
+                        { id: "click", label: "⚡ Click" },
+                        { id: "payme", label: "💠 Payme" },
+                        { id: "telegram_stars", label: "⭐ Telegram Stars" },
+                      ].map((pm) => (
+                        <button
+                          key={pm.id}
+                          type="button"
+                          onClick={() => {
+                            hapticSelect();
+                            setPaymentMethod(pm.id);
+                          }}
+                          className={`rounded-xl py-2 px-2.5 text-[11px] font-bold text-left transition border ${
+                            paymentMethod === pm.id
+                              ? "bg-[var(--app-ink)] text-[var(--app-ink-contrast)] border-transparent shadow-sm"
+                              : "soft-surface text-[var(--app-text)] border-[var(--app-border-subtle)]"
+                          }`}
+                        >
+                          {pm.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
 
                   <div className="flex gap-2">
                     <input
