@@ -14,7 +14,6 @@ import {
   CheckCircle2,
   ArrowRight,
   Snowflake,
-  Gift,
 } from "lucide-react";
 import { apiRequest } from "@/lib/api";
 import { AuthSession, saveAuthSession } from "@/lib/authStore";
@@ -33,17 +32,29 @@ interface Props {
   onAuthenticated: (user: UserProfile, session: AuthSession) => void;
 }
 
-const GARLAND_BULBS = [
-  { left: "6%", top: "10px", color: "#fde68a", delay: "0s" },
-  { left: "16%", top: "17px", color: "#f9a8d4", delay: "0.4s" },
-  { left: "26%", top: "21px", color: "#ffffff", delay: "0.8s" },
-  { left: "38%", top: "23px", color: "#fde68a", delay: "1.2s" },
-  { left: "50%", top: "24px", color: "#f9a8d4", delay: "0.2s" },
-  { left: "62%", top: "23px", color: "#ffffff", delay: "0.6s" },
-  { left: "74%", top: "21px", color: "#fde68a", delay: "1.0s" },
-  { left: "84%", top: "17px", color: "#f9a8d4", delay: "1.4s" },
-  { left: "94%", top: "10px", color: "#ffffff", delay: "0.3s" },
-];
+// Quadratic Bezier points along M 0 4 Q 200 32 400 4 so every bulb socket sits flush on the wire
+const GARLAND_BULBS = [0.07, 0.18, 0.29, 0.4, 0.5, 0.6, 0.71, 0.82, 0.93].map((t, idx) => {
+  const x = 400 * t;
+  const y = (1 - t) * (1 - t) * 4 + 2 * (1 - t) * t * 32 + t * t * 4;
+  const palette = ["#fde68a", "#f9a8d4", "#ffffff"];
+  return {
+    x,
+    y,
+    color: palette[idx % palette.length],
+    delay: `${(idx * 0.35) % 2.1}s`,
+  };
+});
+
+function getNewYearBadgeText(): string {
+  const now = new Date();
+  const nextYear = now.getMonth() === 11 ? now.getFullYear() + 1 : now.getFullYear();
+  const target = new Date(nextYear, 0, 1, 0, 0, 0);
+  const diffDays = Math.ceil((target.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+  if (diffDays > 0 && diffDays <= 45) {
+    return `YANGI YILGA ${diffDays} KUN • ${nextYear}`;
+  }
+  return `QISHKI YANGI YIL • ${nextYear}`;
+}
 
 export function AuthGate({ onAuthenticated }: Props) {
   const [mode, setMode] = useState<"login" | "register">("login");
@@ -211,35 +222,65 @@ export function AuthGate({ onAuthenticated }: Props) {
 
   return (
     <div className="min-h-screen flex flex-col justify-between px-4 pt-2 pb-7 relative z-10 overflow-hidden">
-      {/* TOP DELICATE NEW YEAR FAIRY LIGHTS GARLAND */}
-      <div className="pointer-events-none relative h-8 w-full">
+      {/* TOP 2-LAYER BOKEH NEW YEAR FAIRY LIGHTS GARLAND (BULBS ATTACHED FLUSH TO WIRE) */}
+      <div className="pointer-events-none relative h-11 w-full">
         <svg
-          viewBox="0 0 400 32"
+          viewBox="0 0 400 42"
           preserveAspectRatio="none"
-          className="w-full h-8 opacity-45"
+          className="w-full h-11 overflow-visible"
           aria-hidden="true"
         >
+          <defs>
+            <filter id="bokehGlow" x="-120%" y="-120%" width="340%" height="340%">
+              <feGaussianBlur stdDeviation="3.2" result="blur" />
+              <feMerge>
+                <feMergeNode in="blur" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+          </defs>
+          {/* Delicate Champagne-Rose Wire */}
           <path
-            d="M 0 6 Q 200 34 400 6"
+            d="M 0 4 Q 200 32 400 4"
             fill="none"
-            stroke="currentColor"
+            stroke="rgba(253, 230, 138, 0.38)"
             strokeWidth="1.2"
-            className="text-[var(--app-primary)]"
           />
+          {GARLAND_BULBS.map((b, idx) => (
+            <g key={idx}>
+              {/* Ambient soft bokeh halo */}
+              <circle
+                cx={b.x}
+                cy={b.y + 5}
+                r="9.5"
+                fill={b.color}
+                fillOpacity="0.16"
+                className="ny-garland-bulb"
+                style={{ animationDelay: b.delay, transformOrigin: `${b.x}px ${b.y + 5}px` }}
+              />
+              {/* Tiny gold lamp socket flush on wire */}
+              <rect
+                x={b.x - 1.5}
+                y={b.y - 0.5}
+                width="3"
+                height="3.2"
+                rx="0.8"
+                fill="#d6b36a"
+                fillOpacity="0.9"
+              />
+              {/* Glowing bulb */}
+              <circle
+                cx={b.x}
+                cy={b.y + 5}
+                r="2.9"
+                fill={b.color}
+                filter="url(#bokehGlow)"
+                className="ny-garland-bulb"
+                style={{ animationDelay: b.delay, transformOrigin: `${b.x}px ${b.y + 5}px` }}
+              />
+            </g>
+          ))}
         </svg>
-        {GARLAND_BULBS.map((b, idx) => (
-          <span
-            key={idx}
-            className="ny-garland-bulb absolute -translate-x-1/2"
-            style={{
-              left: b.left,
-              top: b.top,
-              backgroundColor: b.color,
-              boxShadow: `0 0 10px ${b.color}, 0 0 18px ${b.color}`,
-              animationDelay: b.delay,
-            }}
-          />
-        ))}
       </div>
 
       {/* CENTER CONTENT */}
@@ -249,60 +290,101 @@ export function AuthGate({ onAuthenticated }: Props) {
         transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
         className="my-auto space-y-5"
       >
-        {/* LUXURY EDITORIAL BRAND HEADER (NO HEAVY BOX) */}
-        <div className="relative text-center space-y-3 pt-1">
-          {/* Ambient Winter Aurora Glow */}
-          <div className="pointer-events-none absolute left-1/2 top-4 -translate-x-1/2 h-32 w-56 rounded-full bg-[var(--app-primary)]/25 blur-3xl" />
+        {/* LUXURY EDITORIAL BRAND HEADER */}
+        <div className="relative text-center space-y-3.5 pt-0.5">
+          {/* Dual Ambient Winter Aurora Glow */}
+          <div className="pointer-events-none absolute left-1/2 top-4 -translate-x-1/2 h-36 w-60 rounded-full bg-[var(--app-primary)]/22 blur-3xl" />
+          <div className="pointer-events-none absolute left-1/2 top-2 -translate-x-1/2 h-24 w-36 rounded-full bg-amber-200/12 blur-2xl" />
 
-          {/* Festive Shimmer Pill */}
-          <div className="relative inline-flex items-center gap-1.5 rounded-full newyear-pill px-3.5 py-1 text-[10px] font-extrabold tracking-wider text-white shadow-md">
-            <Snowflake className="w-3 h-3" />
-            <span>QISHKI YANGI YIL • 2027</span>
-            <Sparkles className="w-3 h-3 text-amber-100" />
+          {/* Frosted Champagne Live New Year Countdown Badge */}
+          <div className="relative inline-flex items-center gap-1.5 rounded-full champagne-badge px-3.5 py-1 text-[10px] font-extrabold tracking-[0.12em]">
+            <Snowflake className="w-3 h-3 opacity-90" />
+            <span>{getNewYearBadgeText()}</span>
           </div>
 
-          {/* Bespoke Feminine Blossom-Snowflake Emblem */}
+          {/* 3D Crystal Snow-Globe Medallion with Spinning Champagne-Rose Orbital Ring */}
           <motion.div
-            initial={{ scale: 0.9, opacity: 0 }}
+            initial={{ scale: 0.88, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
-            transition={{ delay: 0.08, type: "spring", stiffness: 260, damping: 20 }}
-            className="relative mx-auto flex h-16 w-16 items-center justify-center rounded-[24px] blossom-hero specular-rim"
+            transition={{ delay: 0.08, type: "spring", stiffness: 240, damping: 20 }}
+            className="relative mx-auto h-[78px] w-[78px] flex items-center justify-center"
           >
-            <svg
-              viewBox="0 0 48 48"
-              className="w-9 h-9 text-white drop-shadow"
-              fill="none"
-              aria-hidden="true"
-            >
-              <path
-                d="M24 6C26.5 14 34 21.5 42 24C34 26.5 26.5 34 24 42C21.5 34 14 26.5 6 24C14 21.5 21.5 14 24 6Z"
-                fill="currentColor"
-                fillOpacity="0.92"
-              />
-              <circle cx="24" cy="24" r="4" fill="#fde68a" />
-              <circle cx="12" cy="12" r="2" fill="#ffffff" fillOpacity="0.85" />
-              <circle cx="36" cy="12" r="1.6" fill="#fde68a" fillOpacity="0.9" />
-              <circle cx="36" cy="36" r="2" fill="#ffffff" fillOpacity="0.8" />
-            </svg>
+            {/* Spinning Orbital Halo */}
+            <div className="orbital-ring-spin absolute inset-0 rounded-full p-[1.5px] opacity-85">
+              <div className="h-full w-full rounded-full bg-[var(--app-bg)]" />
+            </div>
+
+            {/* Inner 3D Frosted Crystal Sphere */}
+            <div className="crystal-medallion relative flex h-[68px] w-[68px] items-center justify-center rounded-full">
+              {/* Top-left specular glass reflection */}
+              <div className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-6 -rotate-25 rounded-full bg-white/45 blur-[1.5px]" />
+
+              {/* Bespoke Motherhood Blossom + Snowflake Filigree Emblem */}
+              <svg
+                viewBox="0 0 48 48"
+                className="w-9 h-9 text-white drop-shadow-[0_2px_8px_rgba(255,255,255,0.45)]"
+                fill="none"
+                aria-hidden="true"
+              >
+                {/* Delicate 6-petal winter blossom */}
+                <path
+                  d="M24 7C26.2 13.4 29.8 17 24 24C18.2 17 21.8 13.4 24 7Z"
+                  fill="currentColor"
+                  fillOpacity="0.95"
+                />
+                <path
+                  d="M24 41C21.8 34.6 18.2 31 24 24C29.8 31 26.2 34.6 24 41Z"
+                  fill="currentColor"
+                  fillOpacity="0.72"
+                />
+                <path
+                  d="M7 24C13.4 21.8 17 18.2 24 24C17 29.8 13.4 26.2 7 24Z"
+                  fill="currentColor"
+                  fillOpacity="0.82"
+                />
+                <path
+                  d="M41 24C34.6 26.2 31 29.8 24 24C31 18.2 34.6 21.8 41 24Z"
+                  fill="currentColor"
+                  fillOpacity="0.82"
+                />
+                {/* Champagne-gold heart pearl core */}
+                <circle cx="24" cy="24" r="4.2" fill="#fef3c7" />
+                <circle cx="24" cy="24" r="2" fill="#f472b6" />
+                {/* Fine frost sparkles */}
+                <circle cx="13" cy="13" r="1.4" fill="#fef3c7" fillOpacity="0.9" />
+                <circle cx="35" cy="13" r="1.1" fill="#ffffff" fillOpacity="0.85" />
+                <circle cx="35" cy="35" r="1.4" fill="#fef3c7" fillOpacity="0.85" />
+                <circle cx="13" cy="35" r="1.1" fill="#ffffff" fillOpacity="0.75" />
+              </svg>
+            </div>
           </motion.div>
 
+          {/* Pearl & Rose-Gold Metallic Wordmark + Clean Single-Line Subtitle */}
           <div className="relative space-y-1">
-            <h1 className="text-[28px] leading-none font-extrabold tracking-tight">OnaGo</h1>
-            <p className="text-xs text-[var(--app-muted)] max-w-[270px] mx-auto leading-relaxed">
-              Onalar uchun qishki sehr, aqlli yordamchi va sevimli do‘kon
+            <h1 className="text-[31px] leading-none font-extrabold tracking-[-0.03em]">
+              <span>Ona</span>
+              <span className="wordmark-rose-gold">Go</span>
+            </h1>
+            <p className="text-[11.5px] font-medium text-[var(--app-muted)] tracking-tight">
+              Onalar uchun qishki sehr va aqlli yordamchi
             </p>
           </div>
 
-          {/* Subtle Festive Welcome Perks */}
-          <div className="relative flex items-center justify-center gap-1.5 flex-wrap">
-            <span className="inline-flex items-center gap-1 rounded-full soft-surface px-2.5 py-1 text-[10px] font-bold text-[var(--app-muted)]">
-              <Gift className="w-3 h-3 text-[var(--app-primary)]" /> +35 ❄️ sovg‘a
+          {/* Unified Frosted Glass Trust Bar (Zero System Emojis) */}
+          <div className="relative inline-flex items-center rounded-full trust-glass-bar px-3.5 py-1.5 text-[10.5px] font-bold text-[var(--app-muted)]">
+            <span className="inline-flex items-center gap-1 pr-2.5">
+              <Snowflake className="w-3 h-3 text-[var(--app-primary)]" />
+              <span>+35 Qor</span>
             </span>
-            <span className="inline-flex items-center gap-1 rounded-full soft-surface px-2.5 py-1 text-[10px] font-bold text-[var(--app-muted)]">
-              <Sparkles className="w-3 h-3 text-amber-400" /> OnaAI 24/7
+            <span className="h-3 w-px bg-[var(--app-border-subtle)]" />
+            <span className="inline-flex items-center gap-1 px-2.5">
+              <Sparkles className="w-3 h-3 text-amber-300" />
+              <span>OnaAI 24/7</span>
             </span>
-            <span className="inline-flex items-center gap-1 rounded-full soft-surface px-2.5 py-1 text-[10px] font-bold text-[var(--app-muted)]">
-              <ShieldCheck className="w-3 h-3 text-[var(--app-sage)]" /> Xavfsiz
+            <span className="h-3 w-px bg-[var(--app-border-subtle)]" />
+            <span className="inline-flex items-center gap-1 pl-2.5">
+              <ShieldCheck className="w-3 h-3 text-[var(--app-sage)]" />
+              <span>Tasdiqlangan</span>
             </span>
           </div>
         </div>
