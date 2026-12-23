@@ -6,7 +6,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from ..database import get_db
-from ..models import AINews, Article, BackupLog, Order, Product, User
+from ..models import AINews, Article, BackupLog, DailyVisit, Order, Product, User
 from ..schemas import (
     AINewsOut,
     BackupLogOut,
@@ -79,36 +79,53 @@ def get_admin_stats(_: User = Depends(require_admin), db: Session = Depends(get_
     low_stock_count = sum(1 for p in products if p.stock <= 10)
 
     day_labels = ["Du", "Se", "Ch", "Pa", "Ju", "Sh", "Ya"]
+    daily_rows = {
+        row.visit_date: row.visits_count
+        for row in db.query(DailyVisit).all()
+    }
     weekly_visits = []
     for i in range(6, -1, -1):
         day_dt = now - timedelta(days=i)
-        day_start = day_dt.replace(hour=0, minute=0, second=0, microsecond=0)
-        day_end = day_start + timedelta(days=1)
-        day_vis = sum(
-            1
-            for u in users
-            if (
-                (u.last_active_at or u.created_at or now).replace(tzinfo=timezone.utc)
-                if (u.last_active_at or u.created_at or now).tzinfo is None
-                else (u.last_active_at or u.created_at or now)
-            )
-            >= day_start
-            and (
-                (u.last_active_at or u.created_at or now).replace(tzinfo=timezone.utc)
-                if (u.last_active_at or u.created_at or now).tzinfo is None
-                else (u.last_active_at or u.created_at or now)
-            )
-            < day_end
-        )
-        weekly_visits.append({"label": day_labels[day_dt.weekday()], "visits": day_vis})
+        d_key = day_dt.strftime("%Y-%m-%d")
+        logged = daily_rows.get(d_key, 0)
+        if i == 0:
+            logged = max(logged, today_visits)
+        weekly_visits.append({"label": day_labels[day_dt.weekday()], "visits": logged})
+
+    buyers_count = len({o.user_id for o in valid_orders})
+    conversion_rate = round((buyers_count / len(users)) * 100, 1) if users else 0.0
+
+    sold_map: dict[int, dict[str, int]] = {}
+    for o in valid_orders:
+        for it in o.items:
+            entry = sold_map.setdefault(it.product_id, {"sold": 0, "rev": 0})
+            entry["sold"] += it.quantity
+            entry["rev"] += it.line_total_uzs
+
+    top_products = sorted(
+        [
+            {
+                "id": p.id,
+                "title": p.title,
+                "image_url": p.image_url,
+                "stock": p.stock,
+                "sold_count": sold_map.get(p.id, {}).get("sold", 0),
+                "revenue_uzs": sold_map.get(p.id, {}).get("rev", 0),
+            }
+            for p in products
+        ],
+        key=lambda x: (x["sold_count"], x["revenue_uzs"], -x["stock"]),
+        reverse=True,
+    )[:4]
 
     return {
         "users_count": len(users),
         "active_users_count": active_users,
         "inactive_users_count": inactive_users,
         "verified_users_count": verified_users,
-        "total_visits": total_visits,
-        "today_visits": today_visits,
+        "total_visits": max(total_visits, sum(d["visits"] for d in weekly_visits)),
+        "today_visits": max(today_visits, daily_rows.get(now.strftime("%Y-%m-%d"), 0)),
+        "conversion_rate": conversion_rate,
         "products_count": len(products),
         "low_stock_count": low_stock_count,
         "orders_count": len(orders),
@@ -119,6 +136,7 @@ def get_admin_stats(_: User = Depends(require_admin), db: Session = Depends(get_
         "pending_news_count": db.query(AINews).filter(AINews.verification_status == "pending").count(),
         "backups_count": db.query(BackupLog).count(),
         "weekly_visits": weekly_visits,
+        "top_products": top_products,
         "users_list": users_list[:50],
     }
 
@@ -188,12 +206,23 @@ def update_product(
     product = db.query(Product).filter(Product.id == product_id).first()
     if not product:
         raise HTTPException(status_code=404, detail="Mahsulot topilmadi")
+    if payload.category_id is not None:
+        product.category_id = payload.category_id
+    if payload.title is not None:
+        product.title = payload.title.strip()
+    if payload.description is not None:
+        product.description = payload.description.strip()
     if payload.price_uzs is not None:
         product.price_uzs = payload.price_uzs
     if payload.old_price_uzs is not None:
         product.old_price_uzs = payload.old_price_uzs if payload.old_price_uzs > 0 else None
     if payload.stock is not None:
         product.stock = payload.stock
+    if payload.image_url is not None and payload.image_url.strip():
+        product.image_url = payload.image_url.strip()
+        product.gallery_json = json.dumps([payload.image_url.strip()])
+    if payload.target_segments is not None:
+        product.target_segments_json = json.dumps(payload.target_segments)
     if payload.is_featured is not None:
         product.is_featured = payload.is_featured
     if payload.is_active is not None:
@@ -262,3 +291,35 @@ def list_backups(_: User = Depends(require_admin), db: Session = Depends(get_db)
 @router.post("/backups", response_model=BackupLogOut)
 def trigger_backup(_: User = Depends(require_admin), db: Session = Depends(get_db)):
     return create_database_backup(db)
+
+
+@router.get("/backups/export")
+def export_backup_json(_: User = Depends(require_admin), db: Session = Depends(get_db)):
+    products = [serialize_product(p, set()) for p in db.query(Product).all()]
+    orders = [serialize_order(o) for o in db.query(Order).order_by(Order.id.desc()).limit(200).all()]
+    users = [
+        {
+            "id": u.id,
+            "telegram_id": u.telegram_id,
+            "first_name": u.first_name,
+            "last_name": u.last_name,
+            "username": u.username,
+            "phone_number": u.phone_number,
+            "is_phone_verified": u.is_phone_verified,
+            "segment": u.segment,
+            "visits_count": u.visits_count,
+        }
+        for u in db.query(User).all()
+    ]
+    return {
+        "exported_at": datetime.now(timezone.utc).isoformat(),
+        "app": "OnaGo Super App",
+        "counts": {
+            "users": len(users),
+            "products": len(products),
+            "orders": len(orders),
+        },
+        "users": users,
+        "products": products,
+        "orders": orders,
+    }

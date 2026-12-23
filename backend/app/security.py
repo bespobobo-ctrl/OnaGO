@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from .config import settings
 from .database import get_db
-from .models import User
+from .models import DailyVisit, User
 
 
 def hash_password(password: str) -> str:
@@ -183,6 +183,12 @@ def get_current_user(
             is_admin=is_admin,
         )
         db.add(user)
+        today_key = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        dv = db.query(DailyVisit).filter(DailyVisit.visit_date == today_key).first()
+        if dv:
+            dv.visits_count += 1
+        else:
+            db.add(DailyVisit(visit_date=today_key, visits_count=1))
         db.commit()
         db.refresh(user)
     else:
@@ -200,6 +206,12 @@ def get_current_user(
         if last is None or (now - (last if last.tzinfo else last.replace(tzinfo=timezone.utc))).total_seconds() > 300:
             user.visits_count = (user.visits_count or 0) + 1
             user.last_active_at = now
+            today_key = now.strftime("%Y-%m-%d")
+            dv = db.query(DailyVisit).filter(DailyVisit.visit_date == today_key).first()
+            if dv:
+                dv.visits_count += 1
+            else:
+                db.add(DailyVisit(visit_date=today_key, visits_count=1))
             changed = True
         if changed:
             db.commit()

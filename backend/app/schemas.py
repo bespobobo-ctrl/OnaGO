@@ -105,9 +105,14 @@ class ProductCreate(BaseModel):
 
 
 class ProductUpdate(BaseModel):
+    category_id: int | None = None
+    title: str | None = Field(default=None, min_length=3, max_length=200)
+    description: str | None = Field(default=None, min_length=5)
     price_uzs: int | None = Field(default=None, gt=0)
     old_price_uzs: int | None = None
     stock: int | None = Field(default=None, ge=0)
+    image_url: str | None = None
+    target_segments: list[str] | None = None
     is_featured: bool | None = None
     is_active: bool | None = None
 

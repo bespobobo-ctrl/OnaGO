@@ -402,3 +402,12 @@ export function purchaseExclusiveReward(
   saveSnowflakeWallet(wallet);
   return { ok: true, wallet };
 }
+
+export function updateSnowflakeRewardOrderStatus(orderId: string, nextStatus: string): SnowflakeWallet {
+  const wallet = loadSnowflakeWallet();
+  wallet.rewardOrders = wallet.rewardOrders.map((ro) =>
+    ro.id === orderId ? { ...ro, status: nextStatus } : ro
+  );
+  saveSnowflakeWallet(wallet);
+  return wallet;
+}

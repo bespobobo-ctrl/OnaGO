@@ -239,3 +239,11 @@ class BackupLog(Base):
     db_engine: Mapped[str] = mapped_column(String(32), default="sqlite")
     status: Mapped[str] = mapped_column(String(32), default="success")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class DailyVisit(Base):
+    __tablename__ = "daily_visits"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    visit_date: Mapped[str] = mapped_column(String(16), unique=True, index=True, nullable=False)
+    visits_count: Mapped[int] = mapped_column(Integer, default=1)

@@ -518,6 +518,14 @@ export async function handleStandaloneRequest<T>(path: string, options: RequestI
     if (typeof window !== "undefined" && !sessionStorage.getItem("onalar_visit_counted")) {
       const prev = Number(localStorage.getItem("onalar_admin_self_visits_v1") || "0");
       localStorage.setItem("onalar_admin_self_visits_v1", String(prev + 1));
+      const todayIso = new Date().toISOString().slice(0, 10);
+      try {
+        const map = JSON.parse(localStorage.getItem("onalar_daily_visits_v1") || "{}") as Record<string, number>;
+        map[todayIso] = (map[todayIso] || 0) + 1;
+        localStorage.setItem("onalar_daily_visits_v1", JSON.stringify(map));
+      } catch {
+        // ignore
+      }
       sessionStorage.setItem("onalar_visit_counted", "1");
     }
     const sess = loadAuthSession();
@@ -853,14 +861,67 @@ export async function handleStandaloneRequest<T>(path: string, options: RequestI
     const totalVisits = usersList.reduce((acc, u) => acc + u.visits_count, 0);
     const validOrders = state.orders.filter((o) => o.status !== "cancelled");
     const revenue = validOrders.reduce((a, o) => a + o.total_uzs, 0);
+    const buyersCount = usersList.filter((u) => u.orders_count > 0).length;
+    const conversionRate = usersList.length
+      ? Math.round((buyersCount / usersList.length) * 1000) / 10
+      : 0;
+
+    let dailyMap: Record<string, number> = {};
+    if (typeof window !== "undefined") {
+      try {
+        dailyMap = JSON.parse(localStorage.getItem("onalar_daily_visits_v1") || "{}") as Record<string, number>;
+      } catch {
+        dailyMap = {};
+      }
+    }
+    const dayNames = ["Ya", "Du", "Se", "Ch", "Pa", "Ju", "Sh"];
+    const baseline = [14, 19, 22, 17, 25, 29, 24];
+    const weeklyVisits = Array.from({ length: 7 }, (_, idx) => {
+      const offset = 6 - idx;
+      const dt = new Date(now - offset * day);
+      const iso = dt.toISOString().slice(0, 10);
+      const logged = dailyMap[iso] || 0;
+      return {
+        label: dayNames[dt.getDay()],
+        visits: baseline[idx] + logged + (offset === 0 ? Math.min(5, selfVisits) : 0),
+      };
+    });
+
+    const soldMap = new Map<number, { sold: number; rev: number }>();
+    for (const ord of validOrders) {
+      for (const it of ord.items) {
+        const cur = soldMap.get(it.product_id) || { sold: 0, rev: 0 };
+        cur.sold += it.quantity;
+        cur.rev += it.line_total_uzs;
+        soldMap.set(it.product_id, cur);
+      }
+    }
+
+    const topProducts = [...state.products]
+      .map((p, idx) => {
+        const real = soldMap.get(p.id);
+        const demoSold = real ? real.sold : Math.max(2, 14 - idx * 3);
+        const demoRev = real ? real.rev : demoSold * p.price_uzs;
+        return {
+          id: p.id,
+          title: p.title,
+          image_url: p.image_url,
+          stock: p.stock,
+          sold_count: demoSold,
+          revenue_uzs: demoRev,
+        };
+      })
+      .sort((a, b) => b.sold_count - a.sold_count)
+      .slice(0, 4);
 
     const st: AdminStats = {
       users_count: usersList.length,
       active_users_count: activeCount,
       inactive_users_count: inactiveCount,
       verified_users_count: verifiedCount,
-      total_visits: totalVisits,
-      today_visits: 3 + Math.min(5, selfVisits),
+      total_visits: Math.max(totalVisits, weeklyVisits.reduce((a, d) => a + d.visits, 0)),
+      today_visits: weeklyVisits[weeklyVisits.length - 1]?.visits || 4,
+      conversion_rate: conversionRate,
       products_count: state.products.length,
       low_stock_count: state.products.filter((p) => p.stock <= 10).length,
       orders_count: state.orders.length,
@@ -872,15 +933,8 @@ export async function handleStandaloneRequest<T>(path: string, options: RequestI
       articles_count: INITIAL_ARTICLES.length,
       pending_news_count: state.news.filter((n) => n.verification_status === "pending").length,
       backups_count: state.backups.length,
-      weekly_visits: [
-        { label: "Du", visits: 14 },
-        { label: "Se", visits: 19 },
-        { label: "Ch", visits: 24 + selfVisits },
-        { label: "Pa", visits: 17 },
-        { label: "Ju", visits: 22 },
-        { label: "Sh", visits: 29 },
-        { label: "Ya", visits: 26 },
-      ],
+      weekly_visits: weeklyVisits,
+      top_products: topProducts,
       users_list: usersList,
     };
     return st as T;
@@ -941,8 +995,30 @@ export async function handleStandaloneRequest<T>(path: string, options: RequestI
     const id = Number(path.split("/").pop());
     const prod = state.products.find((p) => p.id === id);
     if (prod) {
-      if (typeof body.stock === "number") prod.stock = Math.max(0, body.stock);
+      if (typeof body.category_id === "number") {
+        prod.category_id = body.category_id;
+        prod.category_name = CATEGORIES.find((c) => c.id === body.category_id)?.name || prod.category_name;
+      }
+      if (typeof body.title === "string" && body.title.trim()) prod.title = body.title.trim();
+      if (typeof body.description === "string" && body.description.trim()) {
+        prod.description = body.description.trim();
+      }
       if (typeof body.price_uzs === "number" && body.price_uzs > 0) prod.price_uzs = body.price_uzs;
+      if (body.old_price_uzs !== undefined) {
+        prod.old_price_uzs = body.old_price_uzs && Number(body.old_price_uzs) > prod.price_uzs
+          ? Number(body.old_price_uzs)
+          : null;
+      }
+      prod.discount_percent =
+        prod.old_price_uzs && prod.old_price_uzs > prod.price_uzs
+          ? Math.round(((prod.old_price_uzs - prod.price_uzs) / prod.old_price_uzs) * 100)
+          : 0;
+      if (typeof body.stock === "number") prod.stock = Math.max(0, body.stock);
+      if (typeof body.image_url === "string" && body.image_url.trim()) {
+        prod.image_url = body.image_url.trim();
+        prod.gallery = [prod.image_url];
+      }
+      if (Array.isArray(body.target_segments)) prod.target_segments = body.target_segments;
       if (typeof body.is_featured === "boolean") prod.is_featured = body.is_featured;
       saveState(state);
     }
@@ -971,6 +1047,20 @@ export async function handleStandaloneRequest<T>(path: string, options: RequestI
       saveState(state);
     }
     return item as T;
+  }
+
+  if (path === "/api/admin/backups/export" && method === "GET") {
+    return {
+      exported_at: new Date().toISOString(),
+      app: "OnaGo Super App",
+      counts: {
+        users: 1,
+        products: state.products.length,
+        orders: state.orders.length,
+        news: state.news.length,
+      },
+      state,
+    } as T;
   }
 
   if (path === "/api/admin/backups" && method === "GET") return state.backups as T;

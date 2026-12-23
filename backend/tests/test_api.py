@@ -88,6 +88,15 @@ def test_admin_backup_endpoint():
         assert data["status"] == "success"
         assert data["size_bytes"] > 0
 
+        stats = client.get("/api/admin/stats", headers={"X-Admin-Token": token}).json()
+        assert "conversion_rate" in stats
+        assert "top_products" in stats
+        assert len(stats["weekly_visits"]) == 7
+
+        exp = client.get("/api/admin/backups/export", headers={"X-Admin-Token": token})
+        assert exp.status_code == 200
+        assert exp.json()["app"] == "OnaGo Super App"
+
 
 def test_password_auth_and_phone_verification():
     with TestClient(app) as client:

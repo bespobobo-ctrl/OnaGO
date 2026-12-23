@@ -200,6 +200,15 @@ export interface DailyVisitPoint {
   visits: number;
 }
 
+export interface AdminTopProduct {
+  id: number;
+  title: string;
+  image_url: string;
+  stock: number;
+  sold_count: number;
+  revenue_uzs: number;
+}
+
 export interface AdminStats {
   users_count: number;
   active_users_count: number;
@@ -207,6 +216,7 @@ export interface AdminStats {
   verified_users_count: number;
   total_visits: number;
   today_visits: number;
+  conversion_rate?: number;
   products_count: number;
   low_stock_count: number;
   orders_count: number;
@@ -217,6 +227,7 @@ export interface AdminStats {
   pending_news_count: number;
   backups_count: number;
   weekly_visits: DailyVisitPoint[];
+  top_products?: AdminTopProduct[];
   users_list: AdminUserRow[];
 }
 
