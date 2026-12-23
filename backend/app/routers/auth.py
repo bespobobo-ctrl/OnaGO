@@ -3,6 +3,7 @@ import re
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
+from ..config import settings
 from ..database import get_db
 from ..models import User
 from ..schemas import (
@@ -14,7 +15,7 @@ from ..schemas import (
     ProfileUpdateIn,
     UserOut,
 )
-from ..security import get_current_user, hash_password, verify_password
+from ..security import create_admin_token, get_current_user, hash_password, verify_password
 
 router = APIRouter(prefix="/api", tags=["Auth & Profile"])
 
@@ -67,6 +68,45 @@ def register_with_password(
     db.commit()
     db.refresh(user)
     return user
+
+
+@router.post("/auth/admin-login")
+def admin_login_with_password(
+    payload: AuthLoginIn,
+    db: Session = Depends(get_db),
+):
+    if payload.login.strip() != settings.admin_login or payload.password != settings.admin_password:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Admin login yoki parol noto'g'ri.",
+        )
+    admin_user = db.query(User).filter(User.login == settings.admin_login.lower()).first()
+    if not admin_user:
+        admin_user = User(
+            telegram_id=999999999,
+            first_name="OnaGo",
+            last_name="Admin",
+            username="ona_admin",
+            login=settings.admin_login.lower(),
+            is_admin=True,
+            is_phone_verified=True,
+            auth_method="password",
+            segment="homemaker",
+        )
+        db.add(admin_user)
+        db.commit()
+        db.refresh(admin_user)
+    elif not admin_user.is_admin:
+        admin_user.is_admin = True
+        db.commit()
+        db.refresh(admin_user)
+
+    token = create_admin_token(settings.admin_login)
+    return {
+        "role": "admin",
+        "admin_token": token,
+        "user": UserOut.model_validate(admin_user),
+    }
 
 
 @router.post("/auth/login", response_model=UserOut)

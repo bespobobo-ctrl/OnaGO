@@ -73,7 +73,16 @@ def test_ai_assistant_medical_guardrail():
 
 def test_admin_backup_endpoint():
     with TestClient(app) as client:
-        resp = client.post("/api/admin/backups")
+        # Unauthenticated telegram user must be denied admin access
+        denied = client.post("/api/admin/backups")
+        assert denied.status_code == 403
+
+        # Admin login with OnaAdmin / 4567Ona grants admin token
+        adm = client.post("/api/auth/admin-login", json={"login": "OnaAdmin", "password": "4567Ona"})
+        assert adm.status_code == 200
+        token = adm.json()["admin_token"]
+
+        resp = client.post("/api/admin/backups", headers={"X-Admin-Token": token})
         assert resp.status_code == 200
         data = resp.json()
         assert data["status"] == "success"

@@ -32,6 +32,7 @@ import { AuthGate } from "@/components/AuthGate";
 export default function SuperAppPage() {
   const [authChecked, setAuthChecked] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [isAdminSession, setIsAdminSession] = useState(false);
   const [activeTab, setActiveTab] = useState<TabKey>("home");
   const [user, setUser] = useState<UserProfile | null>(null);
   const [segments, setSegments] = useState<SegmentOption[]>([]);
@@ -132,6 +133,9 @@ export default function SuperAppPage() {
     const existingSession = loadAuthSession();
     if (existingSession?.authenticated) {
       setIsAuthenticated(true);
+      const isAdm = existingSession.role === "admin";
+      setIsAdminSession(isAdm);
+      if (isAdm) setAdminOpen(true);
       loadAllData();
     }
     setAuthChecked(true);
@@ -207,6 +211,7 @@ export default function SuperAppPage() {
   const handleLogout = () => {
     clearAuthSession();
     setIsAuthenticated(false);
+    setIsAdminSession(false);
     setActiveTab("home");
     setShowOnboarding(false);
     setAdminOpen(false);
@@ -235,15 +240,43 @@ export default function SuperAppPage() {
         )}
         <AuthGate
           onAuthenticated={async (authedUser, session) => {
-            setUser(authedUser);
+            const isAdm = session.role === "admin";
+            setUser({ ...authedUser, is_admin: isAdm });
+            setIsAdminSession(isAdm);
             setIsAuthenticated(true);
-            flashToast(
-              session.isPhoneVerified
-                ? "Telegram raqamingiz tasdiqlandi ✓"
-                : `Xush kelibsiz, ${authedUser.first_name}! 🌷`
-            );
+            if (isAdm) {
+              setAdminOpen(true);
+              setShowOnboarding(false);
+              flashToast("Admin Panelga xush kelibsiz!");
+            } else {
+              flashToast(
+                session.isPhoneVerified
+                  ? "Telegram raqamingiz tasdiqlandi ✓"
+                  : `Xush kelibsiz, ${authedUser.first_name}! 🌷`
+              );
+            }
             await loadAllData();
           }}
+        />
+      </main>
+    );
+  }
+
+  if (isAdminSession && adminOpen) {
+    return (
+      <main className="mx-auto min-h-screen max-w-md relative">
+        <WinterAtmosphere enabled={winterEnabled} />
+        {toast && (
+          <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[60] rounded-full bg-[#22181c] px-4 py-2 text-xs font-bold text-white shadow-xl">
+            {toast}
+          </div>
+        )}
+        <AdminPanel
+          categories={categories}
+          fullScreen
+          onClose={() => setAdminOpen(false)}
+          onLogout={handleLogout}
+          onDataChanged={loadAllData}
         />
       </main>
     );
@@ -363,10 +396,11 @@ export default function SuperAppPage() {
         />
       )}
 
-      {adminOpen && (
+      {adminOpen && isAdminSession && (
         <AdminPanel
           categories={categories}
           onClose={() => setAdminOpen(false)}
+          onLogout={handleLogout}
           onDataChanged={loadAllData}
         />
       )}

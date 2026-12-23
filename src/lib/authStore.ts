@@ -2,6 +2,8 @@ import { normalizeUzPhone } from "./telegram";
 
 export interface AuthSession {
   authenticated: boolean;
+  role?: "user" | "admin";
+  adminToken?: string | null;
   method: "telegram" | "password";
   login?: string | null;
   firstName?: string | null;
@@ -9,6 +11,9 @@ export interface AuthSession {
   isPhoneVerified: boolean;
   authenticatedAt: string;
 }
+
+export const ADMIN_LOGIN_ID = "OnaAdmin";
+export const ADMIN_LOGIN_PASS = "4567Ona";
 
 interface StoredAccount {
   login: string;

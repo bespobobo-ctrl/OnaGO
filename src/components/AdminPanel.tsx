@@ -24,6 +24,8 @@ import {
   Search,
   ShieldCheck,
   AlertTriangle,
+  LogOut,
+  Store,
 } from "lucide-react";
 import { AdminStats, AINews, BackupLog, Category, Order, Product } from "@/lib/types";
 import { apiRequest, formatUZS } from "@/lib/api";
@@ -31,7 +33,9 @@ import { hapticImpact, hapticNotify, hapticSelect } from "@/lib/telegram";
 
 interface Props {
   categories: Category[];
+  fullScreen?: boolean;
   onClose: () => void;
+  onLogout?: () => void;
   onDataChanged: () => Promise<void>;
 }
 
@@ -74,7 +78,13 @@ function formatRelativeTime(iso: string): string {
   return `${diffDays} kun oldin`;
 }
 
-export function AdminPanel({ categories, onClose, onDataChanged }: Props) {
+export function AdminPanel({
+  categories,
+  fullScreen = false,
+  onClose,
+  onLogout,
+  onDataChanged,
+}: Props) {
   const [section, setSection] = useState<"analytics" | "products" | "orders" | "system">("analytics");
   const [stats, setStats] = useState<AdminStats | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
@@ -317,12 +327,22 @@ export function AdminPanel({ categories, onClose, onDataChanged }: Props) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/65 backdrop-blur-sm">
+    <div
+      className={
+        fullScreen
+          ? "min-h-screen w-full relative z-10 px-3.5 pt-3 pb-8"
+          : "fixed inset-0 z-50 flex items-end justify-center bg-black/65 backdrop-blur-sm"
+      }
+    >
       <motion.div
-        initial={{ y: 40, opacity: 0 }}
+        initial={{ y: fullScreen ? 10 : 40, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
         exit={{ y: 40, opacity: 0 }}
-        className="w-full max-w-md rounded-t-[32px] auth-glass-shell winter-card-frost p-4 pb-6 max-h-[94vh] overflow-y-auto space-y-4"
+        className={
+          fullScreen
+            ? "w-full space-y-4"
+            : "w-full max-w-md rounded-t-[32px] auth-glass-shell winter-card-frost p-4 pb-6 max-h-[94vh] overflow-y-auto space-y-4"
+        }
       >
         {/* TOP HEADER */}
         <div className="flex items-center justify-between gap-2">
@@ -345,14 +365,45 @@ export function AdminPanel({ categories, onClose, onDataChanged }: Props) {
             >
               <RefreshCw className="w-4 h-4" />
             </button>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Yopish"
-              className="flex h-9 w-9 items-center justify-center rounded-full soft-surface text-[var(--app-ink)] active:scale-90 transition"
-            >
-              <X className="w-4 h-4" />
-            </button>
+            {fullScreen ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    hapticSelect();
+                    onClose();
+                  }}
+                  aria-label="Ilovani ko‘rish"
+                  title="Do‘konni mijoz ko‘zida ko‘rish"
+                  className="flex h-9 w-9 items-center justify-center rounded-full soft-surface text-[var(--app-ink)] active:scale-90 transition"
+                >
+                  <Store className="w-4 h-4" />
+                </button>
+                {onLogout && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      hapticImpact("medium");
+                      onLogout();
+                    }}
+                    aria-label="Admin hisobdan chiqish"
+                    title="Chiqish"
+                    className="flex h-9 w-9 items-center justify-center rounded-full bg-red-500/15 text-red-400 active:scale-90 transition"
+                  >
+                    <LogOut className="w-4 h-4" />
+                  </button>
+                )}
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Yopish"
+                className="flex h-9 w-9 items-center justify-center rounded-full soft-surface text-[var(--app-ink)] active:scale-90 transition"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
           </div>
         </div>
 

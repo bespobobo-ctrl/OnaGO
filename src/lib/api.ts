@@ -1,5 +1,6 @@
 import { getTelegramWebApp } from "./telegram";
 import { handleStandaloneRequest } from "./standaloneStore";
+import { loadAuthSession } from "./authStore";
 
 const CONFIGURED_API = process.env.NEXT_PUBLIC_API_URL || "";
 
@@ -25,6 +26,10 @@ export async function apiRequest<T>(
   headers.set("Content-Type", "application/json");
   if (tg?.initData) {
     headers.set("X-Telegram-Init-Data", tg.initData);
+  }
+  const session = loadAuthSession();
+  if (session?.adminToken) {
+    headers.set("X-Admin-Token", session.adminToken);
   }
   if (options.idempotencyKey) {
     headers.set("Idempotency-Key", options.idempotencyKey);

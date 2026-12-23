@@ -31,6 +31,40 @@ def verify_password(password: str, stored_hash: str | None) -> bool:
     return hmac.compare_digest(dk.hex(), expected_hex)
 
 
+def create_admin_token(login: str) -> str:
+    ts = str(int(time.time()))
+    payload = f"{login}:{ts}"
+    sig = hmac.new(
+        settings.admin_token_secret.encode("utf-8"),
+        payload.encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+    return f"{payload}:{sig}"
+
+
+def verify_admin_token(token: str | None) -> bool:
+    if not token:
+        return False
+    parts = token.split(":")
+    if len(parts) != 3:
+        return False
+    login, ts_raw, sig = parts
+    if login != settings.admin_login:
+        return False
+    try:
+        ts = int(ts_raw)
+    except ValueError:
+        return False
+    if abs(time.time() - ts) > 86400 * 7:
+        return False
+    expected = hmac.new(
+        settings.admin_token_secret.encode("utf-8"),
+        f"{login}:{ts_raw}".encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+    return hmac.compare_digest(sig, expected)
+
+
 def validate_telegram_init_data(
     init_data: str,
     bot_token: str,
@@ -174,10 +208,13 @@ def get_current_user(
     return user
 
 
-def require_admin(user: User = Depends(get_current_user)) -> User:
-    if not user.is_admin:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Faqat administratorlar uchun ruxsat etilgan",
-        )
-    return user
+def require_admin(
+    x_admin_token: str | None = Header(default=None, alias="X-Admin-Token"),
+    user: User = Depends(get_current_user),
+) -> User:
+    if verify_admin_token(x_admin_token):
+        return user
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="Admin panelga faqat admin login va paroli bilan kirish mumkin",
+    )

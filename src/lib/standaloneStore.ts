@@ -1,5 +1,12 @@
 import { getTelegramWebApp, normalizeUzPhone } from "./telegram";
-import { markLocalPhoneVerified, registerLocalAccount, verifyLocalAccount } from "./authStore";
+import {
+  ADMIN_LOGIN_ID,
+  ADMIN_LOGIN_PASS,
+  loadAuthSession,
+  markLocalPhoneVerified,
+  registerLocalAccount,
+  verifyLocalAccount,
+} from "./authStore";
 import {
   AIChatMessage,
   AINews,
@@ -439,7 +446,7 @@ function loadState(): LocalState {
       is_phone_verified: false,
       auth_method: "telegram",
       segment: null,
-      is_admin: true,
+      is_admin: false,
       notify_daily_tip: true,
       notify_discounts: true,
       notify_news: false,
@@ -513,7 +520,26 @@ export async function handleStandaloneRequest<T>(path: string, options: RequestI
       localStorage.setItem("onalar_admin_self_visits_v1", String(prev + 1));
       sessionStorage.setItem("onalar_visit_counted", "1");
     }
+    const sess = loadAuthSession();
+    state.user.is_admin = sess?.role === "admin";
     return state.user as T;
+  }
+
+  if (path === "/api/auth/admin-login" && method === "POST") {
+    const rawLogin = String(body.login || "").trim();
+    const rawPass = String(body.password || "");
+    if (rawLogin !== ADMIN_LOGIN_ID || rawPass !== ADMIN_LOGIN_PASS) {
+      throw new Error("Admin login yoki parol noto‘g‘ri.");
+    }
+    state.user.is_admin = true;
+    state.user.login = ADMIN_LOGIN_ID.toLowerCase();
+    state.user.auth_method = "password";
+    saveState(state);
+    return {
+      role: "admin",
+      admin_token: "onago_standalone_admin_token",
+      user: state.user,
+    } as T;
   }
 
   if (path === "/api/auth/register" && method === "POST") {

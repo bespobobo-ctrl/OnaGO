@@ -16,7 +16,7 @@ import {
   Snowflake,
 } from "lucide-react";
 import { apiRequest } from "@/lib/api";
-import { AuthSession, saveAuthSession } from "@/lib/authStore";
+import { ADMIN_LOGIN_ID, AuthSession, saveAuthSession } from "@/lib/authStore";
 import { fireWinterCelebration } from "@/lib/festiveFx";
 import {
   getTelegramWebApp,
@@ -92,6 +92,8 @@ export function AuthGate({ onAuthenticated }: Props) {
       });
       const session: AuthSession = {
         authenticated: true,
+        role: "user",
+        adminToken: null,
         method: "telegram",
         login: updatedUser.login || updatedUser.username || null,
         firstName: updatedUser.first_name,
@@ -188,6 +190,35 @@ export function AuthGate({ onAuthenticated }: Props) {
 
     setLoading(true);
     try {
+      // Dedicated Admin Login Gate (strictly login + password, never Telegram)
+      if (mode === "login" && cleanLogin.toLowerCase() === ADMIN_LOGIN_ID.toLowerCase()) {
+        const adminRes = await apiRequest<{
+          role: "admin";
+          admin_token: string;
+          user: UserProfile;
+        }>("/api/auth/admin-login", {
+          method: "POST",
+          body: JSON.stringify({ login: cleanLogin, password }),
+        });
+
+        const adminSession: AuthSession = {
+          authenticated: true,
+          role: "admin",
+          adminToken: adminRes.admin_token,
+          method: "password",
+          login: ADMIN_LOGIN_ID,
+          firstName: adminRes.user.first_name,
+          phoneNumber: adminRes.user.phone_number || null,
+          isPhoneVerified: true,
+          authenticatedAt: new Date().toISOString(),
+        };
+        saveAuthSession(adminSession);
+        hapticNotify("success");
+        fireWinterCelebration();
+        onAuthenticated({ ...adminRes.user, is_admin: true }, adminSession);
+        return;
+      }
+
       const endpoint = mode === "register" ? "/api/auth/register" : "/api/auth/login";
       const payload =
         mode === "register"
@@ -201,6 +232,8 @@ export function AuthGate({ onAuthenticated }: Props) {
 
       const session: AuthSession = {
         authenticated: true,
+        role: "user",
+        adminToken: null,
         method: "password",
         login: authedUser.login || cleanLogin.toLowerCase(),
         firstName: authedUser.first_name,
@@ -211,7 +244,7 @@ export function AuthGate({ onAuthenticated }: Props) {
       saveAuthSession(session);
       hapticNotify("success");
       fireWinterCelebration();
-      onAuthenticated(authedUser, session);
+      onAuthenticated({ ...authedUser, is_admin: false }, session);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Kirishda xatolik yuz berdi.");
       hapticNotify("error");

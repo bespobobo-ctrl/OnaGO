@@ -25,7 +25,12 @@ class Settings:
         default_factory=lambda: os.getenv("TELEGRAM_OPERATOR_CHAT_ID", "")
     )
     telegram_admin_ids: set[int] = field(
-        default_factory=lambda: _parse_int_set(os.getenv("TELEGRAM_ADMIN_IDS", "123456789"))
+        default_factory=lambda: _parse_int_set(os.getenv("TELEGRAM_ADMIN_IDS", ""))
+    )
+    admin_login: str = field(default_factory=lambda: os.getenv("ADMIN_LOGIN", "OnaAdmin"))
+    admin_password: str = field(default_factory=lambda: os.getenv("ADMIN_PASSWORD", "4567Ona"))
+    admin_token_secret: str = field(
+        default_factory=lambda: os.getenv("ADMIN_TOKEN_SECRET", "onago_admin_hmac_secret_2027")
     )
     allow_dev_auth: bool = field(
         default_factory=lambda: os.getenv("ALLOW_DEV_AUTH", "true").lower() == "true"
