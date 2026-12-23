@@ -636,91 +636,104 @@ export function HomeTab({
         )}
       </section>
 
-      {/* 3 Sleek Quick Hub Tiles */}
-      <section className="grid grid-cols-3 gap-2.5">
-        {[
-          {
-            tab: "ai" as TabKey,
-            title: "OnaAI Chat",
-            sub: "Aqlli yordamchi",
-            icon: Sparkles,
-          },
-          {
-            tab: "content" as TabKey,
-            title: "Ona va bola",
-            sub: "Maslahatlar",
-            icon: BookOpen,
-          },
-          {
-            tab: "ai" as TabKey,
-            title: "Yangiliklar",
-            sub: "Tekshirilgan AI",
-            icon: Newspaper,
-          },
-        ].map((tile) => (
-          <button
-            key={tile.title}
-            type="button"
-            onClick={() => {
-              hapticImpact("light");
-              onNavigate(tile.tab);
-            }}
-            className="card-surface flex flex-col items-start rounded-[22px] p-3 text-left active:scale-[0.97] transition"
-          >
-            <div className="flex h-8 w-8 items-center justify-center rounded-full ink-button">
-              <tile.icon className="w-3.5 h-3.5" />
-            </div>
-            <div className="mt-2 text-xs font-extrabold truncate w-full">{tile.title}</div>
-            <div className="text-[10px] text-[var(--app-muted)] truncate w-full">{tile.sub}</div>
-          </button>
-        ))}
+      {/* 6 Sculpted Luminous Hub & Specialist Bento Tiles */}
+      <section className="space-y-2.5">
+        <div className="grid grid-cols-3 gap-2.5">
+          {[
+            {
+              key: "ai",
+              title: "OnaAI Chat",
+              sub: "Aqlli yordamchi",
+              icon: Sparkles,
+              grad: "from-[#f472b6] to-[#db2777]",
+              glow: "bg-pink-500/20",
+              onClick: () => onNavigate("ai"),
+            },
+            {
+              key: "content",
+              title: "Ona va bola",
+              sub: "Maslahatlar",
+              icon: BookOpen,
+              grad: "from-[#fb923c] to-[#f43f5e]",
+              glow: "bg-rose-400/20",
+              onClick: () => onNavigate("content"),
+            },
+            {
+              key: "news",
+              title: "Yangiliklar",
+              sub: "Tekshirilgan AI",
+              icon: Newspaper,
+              grad: "from-[#a78bfa] to-[#7c3aed]",
+              glow: "bg-violet-500/20",
+              onClick: () => onNavigate("ai"),
+            },
+            {
+              key: "dietolog",
+              title: "Dietolog",
+              sub: "Ovqatlanish",
+              icon: Salad,
+              grad: "from-[#34d399] to-[#059669]",
+              glow: "bg-emerald-500/20",
+              onClick: () => setActiveSpecialist("dietolog"),
+            },
+            {
+              key: "psixolog",
+              title: "Psixolog",
+              sub: "Ruhiy tayanch",
+              icon: Brain,
+              grad: "from-[#e879f9] to-[#c026d3]",
+              glow: "bg-fuchsia-500/20",
+              onClick: () => setActiveSpecialist("psixolog"),
+            },
+            {
+              key: "muolaja",
+              title: "Muolaja",
+              sub: "Parvarish",
+              icon: Stethoscope,
+              grad: "from-[#38bdf8] to-[#0284c7]",
+              glow: "bg-sky-500/20",
+              onClick: () => setActiveSpecialist("muolaja"),
+            },
+          ].map((tile) => (
+            <button
+              key={tile.key}
+              type="button"
+              onClick={() => {
+                hapticImpact("light");
+                tile.onClick();
+              }}
+              className="group relative overflow-hidden card-surface flex flex-col items-start rounded-[24px] p-3.5 text-left active:scale-[0.96] transition duration-200"
+            >
+              {/* Soft Ambient Corner Aura */}
+              <div
+                aria-hidden="true"
+                className={`pointer-events-none absolute -right-4 -top-4 h-16 w-16 rounded-full blur-xl opacity-80 transition group-hover:opacity-100 ${tile.glow}`}
+              />
+              <div
+                className={`relative flex h-9 w-9 items-center justify-center rounded-2xl bg-gradient-to-br ${tile.grad} text-white shadow-md`}
+              >
+                <tile.icon className="w-4 h-4 stroke-[2.2]" />
+              </div>
+              <div className="relative mt-3 text-[12px] font-extrabold tracking-tight leading-none truncate w-full">
+                {tile.title}
+              </div>
+              <div className="relative mt-1 text-[10px] font-medium text-[var(--app-muted)] truncate w-full">
+                {tile.sub}
+              </div>
+            </button>
+          ))}
+        </div>
       </section>
 
-      {/* 3 Matching Specialist Tiles: Dietolog, Psixolog, Muolaja */}
-      <section className="grid grid-cols-3 gap-2.5">
-        {[
-          {
-            role: "dietolog" as SpecialistRole,
-            title: "Dietolog",
-            sub: "To‘g‘ri ovqatlanish",
-            icon: Salad,
-          },
-          {
-            role: "psixolog" as SpecialistRole,
-            title: "Psixolog",
-            sub: "Ruhiy tayanch",
-            icon: Brain,
-          },
-          {
-            role: "muolaja" as SpecialistRole,
-            title: "Muolaja",
-            sub: "Parvarish & yordam",
-            icon: Stethoscope,
-          },
-        ].map((sp) => (
-          <button
-            key={sp.role}
-            type="button"
-            onClick={() => {
-              hapticImpact("light");
-              setActiveSpecialist(sp.role);
-            }}
-            className="card-surface flex flex-col items-start rounded-[22px] p-3 text-left active:scale-[0.97] transition"
-          >
-            <div className="flex h-8 w-8 items-center justify-center rounded-full ink-button">
-              <sp.icon className="w-3.5 h-3.5" />
-            </div>
-            <div className="mt-2 text-xs font-extrabold truncate w-full">{sp.title}</div>
-            <div className="text-[10px] text-[var(--app-muted)] truncate w-full">{sp.sub}</div>
-          </button>
-        ))}
-      </section>
-
-      {/* Promo Ticket Strip placed right above Shop Products */}
-      <section className="card-surface flex items-center justify-between gap-3 rounded-[22px] px-3.5 py-2.5">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full soft-surface text-[var(--app-primary)]">
-            <Tag className="w-3.5 h-3.5" />
+      {/* VIP Gift-Style Promo Ticket Strip */}
+      <section className="relative overflow-hidden card-surface flex items-center justify-between gap-3 rounded-[24px] px-4 py-3">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -left-6 top-1/2 -translate-y-1/2 h-20 w-20 rounded-full bg-rose-500/20 blur-xl"
+        />
+        <div className="relative flex items-center gap-3 min-w-0">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#f472b6] to-[#d45b84] text-white shadow-sm">
+            <Tag className="w-4 h-4" />
           </div>
           <div className="min-w-0">
             <div className="text-xs font-extrabold truncate">{feed.promo.title}</div>
@@ -732,7 +745,7 @@ export function HomeTab({
         <button
           type="button"
           onClick={copyPromo}
-          className="shrink-0 inline-flex items-center gap-1 rounded-full soft-surface px-3 py-1.5 text-[11px] font-extrabold text-[var(--app-primary)] active:scale-95 transition"
+          className="relative shrink-0 inline-flex items-center gap-1 rounded-full bg-[var(--app-primary)]/15 px-3.5 py-1.5 text-[11px] font-extrabold text-[var(--app-primary)] active:scale-95 transition"
         >
           {copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
           {feed.promo.code}
