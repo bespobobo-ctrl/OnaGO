@@ -34,6 +34,7 @@ import {
 } from "@/lib/plannerStore";
 import { MotherPlanner } from "./MotherPlanner";
 import { SpecialistHub, SpecialistRole } from "./SpecialistHub";
+import { AppFooter } from "./AppFooter";
 import {
   DietologLogo,
   MotherChildLogo,
@@ -826,7 +827,13 @@ export function HomeTab({
                   </button>
                 </div>
               </div>
-              {plannerOpen && (
+              {/* Professional Mobile/Web App Ending Footer */}
+      <AppFooter
+        onNavigate={onNavigate}
+        onOpenPlanner={() => setPlannerOpen(true)}
+      />
+
+      {plannerOpen && (
         <MotherPlanner
           db={plannerDb}
           onUpdateDb={updatePlannerDb}
@@ -923,6 +930,12 @@ export function HomeTab({
           </div>
         </section>
       )}
+      {/* Professional Mobile/Web App Ending Footer */}
+      <AppFooter
+        onNavigate={onNavigate}
+        onOpenPlanner={() => setPlannerOpen(true)}
+      />
+
       {plannerOpen && (
         <MotherPlanner
           db={plannerDb}
