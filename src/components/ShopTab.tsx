@@ -37,6 +37,7 @@ import {
 import {
   awardSnowflakesForOrder,
   calculateEarnedSnowflakes,
+  isCouponActive,
   loadSnowflakeWallet,
   markCouponUsed,
   SnowflakeCoupon,
@@ -257,7 +258,13 @@ export function ShopTab({
   // Live Checkout Breakdown Calculation (mirrors backend + Qor Parcha coupon)
   const promoDiscount =
     promoCode.trim().toUpperCase() === "ONA10" ? Math.floor(cart.subtotal_uzs * 0.1) : 0;
-  const couponDiscount = selectedCoupon ? Math.min(selectedCoupon.discountUzs, cart.subtotal_uzs) : 0;
+  const couponEligible =
+    selectedCoupon &&
+    isCouponActive(selectedCoupon) &&
+    cart.subtotal_uzs >= selectedCoupon.minOrderUzs;
+  const couponDiscount = couponEligible
+    ? Math.min(selectedCoupon.discountUzs, cart.subtotal_uzs)
+    : 0;
   const bonusDiscount =
     useBonus && user && user.bonus_points > 0
       ? Math.min(user.bonus_points, Math.floor(cart.subtotal_uzs * 0.2))
@@ -273,7 +280,7 @@ export function ShopTab({
       : 20000;
   const liveGrandTotal = Math.max(0, cart.subtotal_uzs - totalDiscount + liveDeliveryFee);
   const remainingForFree = Math.max(0, cart.free_delivery_threshold_uzs - cart.subtotal_uzs);
-  const projectedSnowflakes = calculateEarnedSnowflakes(cart.items_count);
+  const projectedSnowflakes = calculateEarnedSnowflakes(cart.subtotal_uzs, wallet.lifetimeEarned);
 
   const handleCheckout = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -296,7 +303,7 @@ export function ShopTab({
 
     setSubmitting(true);
     try {
-      const itemsCountBefore = cart.items_count;
+      const subtotalBefore = cart.subtotal_uzs;
       const idempotencyKey = `ord-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       const order = await apiRequest<Order>("/api/shop/orders", {
         method: "POST",
@@ -308,23 +315,25 @@ export function ShopTab({
           delivery_address:
             deliveryZone === "pickup" ? "Do'kondan olib ketish (Toshkent)" : deliveryAddress.trim(),
           payment_method: paymentMethod,
-          promo_code: promoCode || null,
+          promo_code: promoCode || (couponEligible && selectedCoupon ? selectedCoupon.code : null),
           use_bonus: useBonus,
           note: [
             selectedVariant ? `Variant: ${selectedVariant}` : null,
-            selectedCoupon ? `Qor kuponi: ${selectedCoupon.code} (-${selectedCoupon.discountUzs} so'm)` : null,
+            couponEligible && selectedCoupon
+              ? `Qor kuponi: ${selectedCoupon.code} (-${selectedCoupon.discountUzs} so'm)`
+              : null,
           ]
             .filter(Boolean)
             .join(" | ") || null,
         }),
       });
-      if (selectedCoupon) {
+      if (couponEligible && selectedCoupon) {
         markCouponUsed(selectedCoupon.id);
         setSelectedCoupon(null);
       }
       const { earned, wallet: updatedWallet } = awardSnowflakesForOrder(
         order.order_number,
-        Math.max(1, itemsCountBefore)
+        subtotalBefore
       );
       setWallet(updatedWallet);
       setLastEarnedSnow(earned);
@@ -1459,21 +1468,23 @@ export function ShopTab({
                     </button>
                   </div>
 
-                  {/* Active Qor Parcha Discount Coupons */}
-                  {wallet.coupons.filter((c) => !c.used).length > 0 && (
+                  {/* Active Qor Parcha Discount Coupons (with min-order threshold check) */}
+                  {wallet.coupons.filter(isCouponActive).length > 0 && (
                     <div className="space-y-1.5">
                       <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--app-muted)]">
                         ❄️ Qor parcha chegirma kuponlaringiz
                       </div>
                       <div className="flex flex-wrap gap-1.5">
                         {wallet.coupons
-                          .filter((c) => !c.used)
+                          .filter(isCouponActive)
                           .map((cpn) => {
                             const active = selectedCoupon?.id === cpn.id;
+                            const eligible = cart.subtotal_uzs >= cpn.minOrderUzs;
                             return (
                               <button
                                 key={cpn.id}
                                 type="button"
+                                disabled={!eligible}
                                 onClick={() => {
                                   hapticSelect();
                                   setSelectedCoupon(active ? null : cpn);
@@ -1481,10 +1492,12 @@ export function ShopTab({
                                 className={`rounded-full px-3 py-1.5 text-[11px] font-extrabold transition ${
                                   active
                                     ? "bg-[var(--app-primary)] text-white"
-                                    : "soft-surface text-[var(--app-primary)]"
+                                    : eligible
+                                    ? "soft-surface text-[var(--app-primary)]"
+                                    : "soft-surface text-[var(--app-muted)] opacity-50"
                                 }`}
                               >
-                                ❄️ {cpn.title}
+                                ❄️ {cpn.title} {!eligible ? `(min ${Math.round(cpn.minOrderUzs / 1000)}k)` : ""}
                               </button>
                             );
                           })}

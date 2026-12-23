@@ -36,6 +36,8 @@ class User(Base):
     notify_news: Mapped[bool] = mapped_column(Boolean, default=False)
     notify_orders: Mapped[bool] = mapped_column(Boolean, default=True)
     bonus_points: Mapped[int] = mapped_column(Integer, default=15000)
+    snowflake_balance: Mapped[int] = mapped_column(Integer, default=35)
+    snowflake_lifetime: Mapped[int] = mapped_column(Integer, default=35)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     cart_items: Mapped[list["CartItem"]] = relationship(back_populates="user", cascade="all, delete-orphan")

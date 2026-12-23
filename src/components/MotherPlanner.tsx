@@ -27,6 +27,7 @@ import {
   toDateKey,
 } from "@/lib/plannerStore";
 import { hapticImpact, hapticNotify, hapticSelect } from "@/lib/telegram";
+import { awardPlannerCompletionBonus } from "@/lib/snowflakeStore";
 
 interface Props {
   db: PlannerDatabase;
@@ -82,20 +83,23 @@ export function MotherPlanner({ db, onUpdateDb, onClose }: Props) {
   const finishTask = (taskId: string) => {
     hapticNotify("success");
     const now = new Date();
-    mutateTasks((list) =>
-      list.map((t) => {
-        if (t.id !== taskId) return t;
-        const startTime = t.startedAt ? new Date(t.startedAt) : new Date(now.getTime() - t.durationMin * 60000);
-        const mins = Math.max(1, Math.round((now.getTime() - startTime.getTime()) / 60000));
-        return {
-          ...t,
-          status: "completed",
-          startedAt: t.startedAt || startTime.toISOString(),
-          completedAt: now.toISOString(),
-          actualMinutes: mins,
-        };
-      })
-    );
+    const current = getTasksForDate(db, selectedDate);
+    const updated = current.map((t) => {
+      if (t.id !== taskId) return t;
+      const startTime = t.startedAt ? new Date(t.startedAt) : new Date(now.getTime() - t.durationMin * 60000);
+      const mins = Math.max(1, Math.round((now.getTime() - startTime.getTime()) / 60000));
+      return {
+        ...t,
+        status: "completed" as const,
+        startedAt: t.startedAt || startTime.toISOString(),
+        completedAt: now.toISOString(),
+        actualMinutes: mins,
+      };
+    });
+    onUpdateDb({ ...db, [selectedDate]: updated });
+    if (selectedDate === todayKey && updated.length > 0 && updated.every((t) => t.status === "completed")) {
+      awardPlannerCompletionBonus();
+    }
   };
 
   const resetTask = (taskId: string) => {

@@ -266,8 +266,16 @@ def create_order(
         )
 
     discount = 0
-    if payload.promo_code and payload.promo_code.strip().upper() == "ONA10":
-        discount += int(subtotal * 0.10)
+    if payload.promo_code:
+        code_upper = payload.promo_code.strip().upper()
+        if code_upper == "ONA10":
+            discount += int(subtotal * 0.10)
+        elif code_upper.startswith("QOR15") and subtotal >= 100000:
+            discount += 15000
+        elif code_upper.startswith("QOR35") and subtotal >= 200000:
+            discount += 35000
+        elif code_upper.startswith("QOR70") and subtotal >= 350000:
+            discount += 70000
 
     if payload.use_bonus and user.bonus_points > 0:
         max_bonus = min(user.bonus_points, int(subtotal * 0.20))
@@ -300,10 +308,14 @@ def create_order(
     )
     db.add(order)
 
-    # Clear cart and award 2% cashback bonus points
+    # Clear cart, award 2% cashback bonus points, and award Qor Parcha snowflakes
     for row in cart_rows:
         db.delete(row)
     user.bonus_points += int(total * 0.02)
+    tier_mult = 2.0 if user.snowflake_lifetime >= 300 else 1.5 if user.snowflake_lifetime >= 100 else 1.0
+    earned_snow = max(10, round((subtotal / 25000) * 3 * tier_mult))
+    user.snowflake_balance += earned_snow
+    user.snowflake_lifetime += earned_snow
 
     db.commit()
     db.refresh(order)
