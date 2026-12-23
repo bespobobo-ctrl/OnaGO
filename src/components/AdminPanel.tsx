@@ -25,7 +25,6 @@ import {
   ShieldCheck,
   AlertTriangle,
   LogOut,
-  Store,
 } from "lucide-react";
 import { AdminStats, AINews, BackupLog, Category, Order, Product } from "@/lib/types";
 import { apiRequest, formatUZS } from "@/lib/api";
@@ -34,7 +33,7 @@ import { hapticImpact, hapticNotify, hapticSelect } from "@/lib/telegram";
 interface Props {
   categories: Category[];
   fullScreen?: boolean;
-  onClose: () => void;
+  onClose?: () => void;
   onLogout?: () => void;
   onDataChanged: () => Promise<void>;
 }
@@ -366,43 +365,32 @@ export function AdminPanel({
               <RefreshCw className="w-4 h-4" />
             </button>
             {fullScreen ? (
-              <>
+              onLogout && (
                 <button
                   type="button"
                   onClick={() => {
-                    hapticSelect();
-                    onClose();
+                    hapticImpact("medium");
+                    onLogout();
                   }}
-                  aria-label="Ilovani ko‘rish"
-                  title="Do‘konni mijoz ko‘zida ko‘rish"
+                  aria-label="Admin hisobdan chiqish"
+                  title="Chiqish"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-full bg-red-500/15 px-3 text-xs font-extrabold text-red-400 active:scale-90 transition"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span>Chiqish</span>
+                </button>
+              )
+            ) : (
+              onClose && (
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label="Yopish"
                   className="flex h-9 w-9 items-center justify-center rounded-full soft-surface text-[var(--app-ink)] active:scale-90 transition"
                 >
-                  <Store className="w-4 h-4" />
+                  <X className="w-4 h-4" />
                 </button>
-                {onLogout && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      hapticImpact("medium");
-                      onLogout();
-                    }}
-                    aria-label="Admin hisobdan chiqish"
-                    title="Chiqish"
-                    className="flex h-9 w-9 items-center justify-center rounded-full bg-red-500/15 text-red-400 active:scale-90 transition"
-                  >
-                    <LogOut className="w-4 h-4" />
-                  </button>
-                )}
-              </>
-            ) : (
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label="Yopish"
-                className="flex h-9 w-9 items-center justify-center rounded-full soft-surface text-[var(--app-ink)] active:scale-90 transition"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              )
             )}
           </div>
         </div>

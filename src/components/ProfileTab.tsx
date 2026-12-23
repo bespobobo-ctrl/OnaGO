@@ -6,7 +6,6 @@ import {
   Package,
   Wallet,
   Bell,
-  Shield,
   SlidersHorizontal,
   Trash2,
   Plus,
@@ -48,7 +47,6 @@ interface Props {
   onChangeSegment: () => void;
   onUserUpdated: (u: UserProfile) => void;
   onBudgetUpdated: () => Promise<void>;
-  onOpenAdmin: () => void;
   onLogout: () => void;
   onNavigateHome?: () => void;
 }
@@ -104,7 +102,6 @@ export function ProfileTab({
   onChangeSegment,
   onUserUpdated,
   onBudgetUpdated,
-  onOpenAdmin,
   onLogout,
   onNavigateHome,
 }: Props) {
@@ -906,30 +903,6 @@ export function ProfileTab({
             </div>
             <SlidersHorizontal className="w-4 h-4 text-[var(--app-muted)]" />
           </button>
-
-          {/* Admin Panel & Backup Shortcut */}
-          {user.is_admin && (
-            <button
-              type="button"
-              onClick={onOpenAdmin}
-              className="w-full card-surface flex items-center justify-between rounded-[24px] p-4 text-left active:scale-[0.98] transition"
-            >
-              <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-2xl blossom-hero text-white">
-                  <Shield className="w-5 h-5" />
-                </div>
-                <div>
-                  <div className="text-xs font-extrabold">Admin Panel & Backup</div>
-                  <div className="text-[11px] text-[var(--app-muted)]">
-                    Buyurtmalar, mahsulotlar, AI yangiliklar va zaxira
-                  </div>
-                </div>
-              </div>
-              <span className="rounded-full ink-button px-3 py-1 text-[11px] font-extrabold">
-                Ochish
-              </span>
-            </button>
-          )}
 
           {/* Logout Button */}
           <button

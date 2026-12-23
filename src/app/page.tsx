@@ -59,7 +59,6 @@ export default function SuperAppPage() {
 
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [selectedArticle, setSelectedArticle] = useState<Article | null>(null);
-  const [adminOpen, setAdminOpen] = useState(false);
   const [winterEnabled, setWinterEnabled] = useState(true);
   const [toast, setToast] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
@@ -135,7 +134,6 @@ export default function SuperAppPage() {
       setIsAuthenticated(true);
       const isAdm = existingSession.role === "admin";
       setIsAdminSession(isAdm);
-      if (isAdm) setAdminOpen(true);
       loadAllData();
     }
     setAuthChecked(true);
@@ -145,11 +143,10 @@ export default function SuperAppPage() {
   useEffect(() => {
     const tg = getTelegramWebApp();
     if (!tg?.BackButton) return;
-    const hasModal = Boolean(selectedProduct || selectedArticle || adminOpen);
+    const hasModal = Boolean(selectedProduct || selectedArticle);
     if (hasModal) {
       const handleBack = () => {
-        if (adminOpen) setAdminOpen(false);
-        else if (selectedProduct) setSelectedProduct(null);
+        if (selectedProduct) setSelectedProduct(null);
         else if (selectedArticle) setSelectedArticle(null);
       };
       tg.BackButton.show();
@@ -160,7 +157,7 @@ export default function SuperAppPage() {
       };
     }
     tg.BackButton.hide();
-  }, [selectedProduct, selectedArticle, adminOpen]);
+  }, [selectedProduct, selectedArticle]);
 
   const handleSelectSegment = async (segmentId: string) => {
     const updated = await apiRequest<UserProfile>("/api/profile/onboarding", {
@@ -214,7 +211,6 @@ export default function SuperAppPage() {
     setIsAdminSession(false);
     setActiveTab("home");
     setShowOnboarding(false);
-    setAdminOpen(false);
     flashToast("Hisobdan chiqildi");
   };
 
@@ -245,7 +241,6 @@ export default function SuperAppPage() {
             setIsAdminSession(isAdm);
             setIsAuthenticated(true);
             if (isAdm) {
-              setAdminOpen(true);
               setShowOnboarding(false);
               flashToast("Admin Panelga xush kelibsiz!");
             } else {
@@ -262,7 +257,7 @@ export default function SuperAppPage() {
     );
   }
 
-  if (isAdminSession && adminOpen) {
+  if (isAdminSession) {
     return (
       <main className="mx-auto min-h-screen max-w-md relative">
         <WinterAtmosphere enabled={winterEnabled} />
@@ -274,7 +269,6 @@ export default function SuperAppPage() {
         <AdminPanel
           categories={categories}
           fullScreen
-          onClose={() => setAdminOpen(false)}
           onLogout={handleLogout}
           onDataChanged={loadAllData}
         />
@@ -379,7 +373,6 @@ export default function SuperAppPage() {
             const bdg = await apiRequest<BudgetSummary>("/api/ai/budget");
             setBudget(bdg);
           }}
-          onOpenAdmin={() => setAdminOpen(true)}
           onLogout={handleLogout}
           onNavigateHome={() => setActiveTab("home")}
         />
@@ -393,15 +386,6 @@ export default function SuperAppPage() {
           currentSegment={user?.segment}
           onSelect={handleSelectSegment}
           onClose={user?.segment ? () => setShowOnboarding(false) : undefined}
-        />
-      )}
-
-      {adminOpen && isAdminSession && (
-        <AdminPanel
-          categories={categories}
-          onClose={() => setAdminOpen(false)}
-          onLogout={handleLogout}
-          onDataChanged={loadAllData}
         />
       )}
     </main>
