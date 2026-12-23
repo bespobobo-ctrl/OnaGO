@@ -4,6 +4,8 @@ node_modules/
 .pnp.js
 
 # Next.js
+.next/
+out/
 frontend/.next/
 frontend/out/
 

@@ -1,0 +1,7 @@
+backend/
+scripts/
+backups/
+docker-compose.yml
+.env
+.env.example
+README.md

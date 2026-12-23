@@ -73,7 +73,9 @@ services:
         condition: service_healthy
 
   frontend:
-    build: ./frontend
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
     container_name: onalar_frontend
     restart: unless-stopped
     environment:
