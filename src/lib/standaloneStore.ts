@@ -397,11 +397,100 @@ interface LocalState {
   products: Product[];
   cart: Record<number, number>;
   orders: Order[];
+  adminOrders?: Order[];
   chat: AIChatMessage[];
   budget: BudgetEntry[];
   news: AINews[];
   backups: BackupLog[];
 }
+
+const INITIAL_ADMIN_ORDERS: Order[] = [
+  {
+    id: 9001,
+    order_number: "ON-4821",
+    status: "accepted",
+    status_label: "Qabul qilindi",
+    payment_method: "click",
+    delivery_zone: "tashkent",
+    delivery_fee_uzs: 0,
+    subtotal_uzs: 313000,
+    discount_uzs: 0,
+    total_uzs: 313000,
+    customer_name: "Dilnoza Karimova",
+    customer_phone: "+998901234567",
+    delivery_address: "Toshkent sh., Yunusobod 11-mavze, 24-uy",
+    note: "Kechki soat 18:00 gacha yetkazib bersangiz yaxshi bo‘lardi",
+    created_at: new Date(Date.now() - 45 * 60 * 1000).toISOString(),
+    items: [
+      {
+        product_id: 1,
+        product_title: "Organik paxta bodi to'plami (3 dona)",
+        unit_price_uzs: 165000,
+        quantity: 1,
+        line_total_uzs: 165000,
+      },
+      {
+        product_id: 2,
+        product_title: "Montessori yog'och sorter va piramida",
+        unit_price_uzs: 148000,
+        quantity: 1,
+        line_total_uzs: 148000,
+      },
+    ],
+  },
+  {
+    id: 9002,
+    order_number: "ON-4819",
+    status: "delivering",
+    status_label: "Yetkazilmoqda",
+    payment_method: "payme",
+    delivery_zone: "tashkent",
+    delivery_fee_uzs: 20000,
+    subtotal_uzs: 289000,
+    discount_uzs: 28900,
+    total_uzs: 280100,
+    customer_name: "Shahnoza Tursunova",
+    customer_phone: "+998935554433",
+    delivery_address: "Toshkent sh., Chilonzor 9-kvartal, 15-uy",
+    note: null,
+    created_at: new Date(Date.now() - 5 * 3600 * 1000).toISOString(),
+    items: [
+      {
+        product_id: 4,
+        product_title: "Ko'p funksiyali ona ryukzaki (termo cho'ntakli)",
+        unit_price_uzs: 289000,
+        quantity: 1,
+        line_total_uzs: 289000,
+      },
+    ],
+  },
+  {
+    id: 9003,
+    order_number: "ON-4814",
+    status: "completed",
+    status_label: "Yakunlandi",
+    payment_method: "cash",
+    delivery_zone: "region",
+    delivery_fee_uzs: 35000,
+    subtotal_uzs: 265000,
+    discount_uzs: 0,
+    total_uzs: 300000,
+    customer_name: "Mohira Alimova",
+    customer_phone: "+998997778899",
+    delivery_address: "Samarqand sh., Universitet xiyoboni, 42-uy",
+    note: null,
+    created_at: new Date(Date.now() - 26 * 3600 * 1000).toISOString(),
+    items: [
+      {
+        product_id: 5,
+        product_title: "U-shaklli homiladorlar uchun anatomik yostiq",
+        unit_price_uzs: 265000,
+        quantity: 1,
+        line_total_uzs: 265000,
+      },
+    ],
+  },
+];
 
 const STORAGE_KEY = "onalar_dokoni_standalone_v1";
 
@@ -426,6 +515,9 @@ function loadState(): LocalState {
         const missing = INITIAL_PRODUCTS.filter((p) => !existingIds.has(p.id));
         if (missing.length > 0) {
           parsed.products = [...parsed.products, ...missing];
+        }
+        if (!Array.isArray(parsed.adminOrders)) {
+          parsed.adminOrders = INITIAL_ADMIN_ORDERS;
         }
         return parsed;
       } catch {
@@ -456,6 +548,7 @@ function loadState(): LocalState {
     products: INITIAL_PRODUCTS,
     cart: {},
     orders: [],
+    adminOrders: INITIAL_ADMIN_ORDERS,
     chat: [],
     budget: [],
     news: INITIAL_NEWS,
@@ -859,7 +952,8 @@ export async function handleStandaloneRequest<T>(path: string, options: RequestI
     const inactiveCount = usersList.length - activeCount;
     const verifiedCount = usersList.filter((u) => u.is_phone_verified).length;
     const totalVisits = usersList.reduce((acc, u) => acc + u.visits_count, 0);
-    const validOrders = state.orders.filter((o) => o.status !== "cancelled");
+    const allAdminOrders = [...state.orders, ...(state.adminOrders || INITIAL_ADMIN_ORDERS)];
+    const validOrders = allAdminOrders.filter((o) => o.status !== "cancelled");
     const revenue = validOrders.reduce((a, o) => a + o.total_uzs, 0);
     const buyersCount = usersList.filter((u) => u.orders_count > 0).length;
     const conversionRate = usersList.length
@@ -924,8 +1018,8 @@ export async function handleStandaloneRequest<T>(path: string, options: RequestI
       conversion_rate: conversionRate,
       products_count: state.products.length,
       low_stock_count: state.products.filter((p) => p.stock <= 10).length,
-      orders_count: state.orders.length,
-      pending_orders_count: state.orders.filter((o) =>
+      orders_count: allAdminOrders.length,
+      pending_orders_count: allAdminOrders.filter((o) =>
         ["accepted", "confirmed", "preparing"].includes(o.status)
       ).length,
       revenue_uzs: revenue,
@@ -940,20 +1034,24 @@ export async function handleStandaloneRequest<T>(path: string, options: RequestI
     return st as T;
   }
 
-  if (path === "/api/admin/orders") return state.orders as T;
+  if (path === "/api/admin/orders") {
+    return [...state.orders, ...(state.adminOrders || INITIAL_ADMIN_ORDERS)] as T;
+  }
   if (path.startsWith("/api/admin/orders/") && method === "PATCH") {
     const id = Number(path.split("/")[4]);
-    const ord = state.orders.find((o) => o.id === id);
+    const labels: Record<string, string> = {
+      accepted: "Qabul qilindi",
+      confirmed: "Tasdiqlandi",
+      preparing: "Tayyorlanmoqda",
+      delivering: "Yetkazilmoqda",
+      completed: "Yakunlandi",
+      cancelled: "Bekor qilindi",
+    };
+    const ord =
+      state.orders.find((o) => o.id === id) ||
+      (state.adminOrders || []).find((o) => o.id === id);
     if (ord) {
       ord.status = body.status;
-      const labels: Record<string, string> = {
-        accepted: "Qabul qilindi",
-        confirmed: "Tasdiqlandi",
-        preparing: "Tayyorlanmoqda",
-        delivering: "Yetkazilmoqda",
-        completed: "Yakunlandi",
-        cancelled: "Bekor qilindi",
-      };
       ord.status_label = labels[body.status] || body.status;
       saveState(state);
     }
