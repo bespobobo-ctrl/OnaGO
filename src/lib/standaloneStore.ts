@@ -410,6 +410,12 @@ function loadState(): LocalState {
           parsed.user.username = tgUser.username ?? parsed.user.username;
           parsed.user.photo_url = tgUser.photo_url ?? parsed.user.photo_url;
         }
+        // Merge any newly added catalog products into existing cached state
+        const existingIds = new Set(parsed.products.map((p) => p.id));
+        const missing = INITIAL_PRODUCTS.filter((p) => !existingIds.has(p.id));
+        if (missing.length > 0) {
+          parsed.products = [...parsed.products, ...missing];
+        }
         return parsed;
       } catch {
         // reset

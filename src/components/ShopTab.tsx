@@ -363,22 +363,38 @@ export function ShopTab({
 
   return (
     <div className="space-y-4 px-4 pb-20 pt-3">
-      {/* Header + Favorites Filter + Cart */}
-      <div className="flex items-center justify-between gap-2">
-        <div>
-          <h1 className="text-[22px] font-extrabold tracking-tight">Onalar Do‘koni</h1>
-          <p className="text-[11px] text-[var(--app-muted)]">
-            {products.length} ta tekshirilgan ona-bola mahsuloti
-          </p>
+      {/* LAYER 1: Crisp Single-Line Flagship Store Header (Zero text wrapping!) */}
+      <header className="flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <h1 className="text-[20px] font-extrabold tracking-tight leading-none whitespace-nowrap">
+            Onalar Do‘koni
+          </h1>
+          <button
+            type="button"
+            onClick={() => {
+              hapticSelect();
+              setMapOpen(true);
+            }}
+            className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--app-muted)] active:opacity-75 transition max-w-full"
+          >
+            <MapPin className="w-3 h-3 shrink-0 text-[var(--app-primary)]" />
+            <span className="truncate">
+              {pickedCoords
+                ? deliveryAddress.split("(")[0].trim()
+                : `Toshkent • ${products.length} ta mahsulot`}
+            </span>
+          </button>
         </div>
-        <div className="flex items-center gap-1.5">
+
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             onClick={() => {
               hapticSelect();
               setSnowflakeOpen(true);
             }}
-            className="inline-flex items-center gap-1 rounded-full card-surface px-2.5 py-2 text-xs font-extrabold text-[var(--app-primary)] active:scale-95 transition"
+            aria-label="Qor parcha balansi"
+            className="inline-flex h-9 items-center gap-1 rounded-full card-surface px-2.5 text-xs font-extrabold text-[var(--app-primary)] active:scale-90 transition"
           >
             <Snowflake className="w-3.5 h-3.5" />
             <span>{wallet.balance}</span>
@@ -408,44 +424,42 @@ export function ShopTab({
           <button
             type="button"
             onClick={openCartDrawer}
-            className="relative inline-flex items-center gap-1.5 rounded-full ink-button px-3.5 py-2 text-xs font-extrabold active:scale-95 transition"
+            aria-label="Savatcha"
+            className="relative flex h-9 w-9 items-center justify-center rounded-full ink-button active:scale-90 transition"
           >
-            <ShoppingCart className="w-3.5 h-3.5" />
-            <span>Savatcha</span>
+            <ShoppingCart className="w-4 h-4" />
             {cart.items_count > 0 && (
-              <span className="rounded-full bg-[var(--app-primary)] px-1.5 py-0.5 text-[10px] text-white">
+              <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--app-primary)] px-1 text-[9px] font-extrabold text-white ring-2 ring-[var(--app-bg)]">
                 {cart.items_count}
               </span>
             )}
           </button>
         </div>
-      </div>
+      </header>
 
-      {/* Unified Search Bar + Professional Filter Trigger */}
+      {/* LAYER 2: Unified Seamless Search + Filter Capsule */}
       <div className="space-y-2">
-        <div className="flex items-center gap-2">
-          <div className="relative flex flex-1 items-center rounded-full card-surface px-3.5 py-2.5">
-            <Search className="w-4 h-4 text-[var(--app-muted)] shrink-0" />
-            <input
-              type="text"
-              value={search}
-              onFocus={() => setSearchFocused(true)}
-              onBlur={() => setTimeout(() => setSearchFocused(false), 180)}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Qidirish (Montessori, bodi, yostiq...)"
-              className="flex-1 bg-transparent pl-2.5 pr-2 text-xs outline-none placeholder:text-[var(--app-muted)]"
-            />
-            {search && (
-              <button
-                type="button"
-                onClick={() => setSearch("")}
-                className="flex h-5 w-5 items-center justify-center rounded-full soft-surface text-[var(--app-muted)]"
-              >
-                <X className="w-3 h-3" />
-              </button>
-            )}
-          </div>
-
+        <div className="flex items-center gap-1.5 rounded-[22px] card-surface p-1.5 pl-3.5">
+          <Search className="w-4 h-4 text-[var(--app-muted)] shrink-0" />
+          <input
+            type="text"
+            value={search}
+            onFocus={() => setSearchFocused(true)}
+            onBlur={() => setTimeout(() => setSearchFocused(false), 180)}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Mahsulot qidirish..."
+            className="flex-1 min-w-0 bg-transparent px-1.5 text-xs outline-none placeholder:text-[var(--app-muted)]"
+          />
+          {search && (
+            <button
+              type="button"
+              onClick={() => setSearch("")}
+              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full soft-surface text-[var(--app-muted)]"
+            >
+              <X className="w-3 h-3" />
+            </button>
+          )}
+          <div className="h-5 w-px bg-[var(--app-border-subtle)] mx-0.5" />
           <button
             type="button"
             onClick={() => {
@@ -453,16 +467,16 @@ export function ShopTab({
               setFilterOpen(true);
             }}
             aria-label="Filtrlar"
-            className={`relative flex h-10 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-xs font-extrabold transition active:scale-95 ${
+            className={`relative inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[16px] px-3 text-[11px] font-extrabold transition active:scale-95 ${
               activeFiltersCount > 0
-                ? "bg-[var(--app-primary)] text-white shadow-md"
-                : "card-surface text-[var(--app-text)]"
+                ? "bg-[var(--app-primary)] text-white"
+                : "soft-surface text-[var(--app-text)]"
             }`}
           >
             <SlidersHorizontal className="w-3.5 h-3.5" />
             <span>Filtr</span>
             {activeFiltersCount > 0 && (
-              <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-white text-[10px] font-extrabold text-[#1f161a] px-1">
+              <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-white text-[9px] font-extrabold text-[#1f161a] px-1">
                 {activeFiltersCount}
               </span>
             )}
@@ -472,7 +486,7 @@ export function ShopTab({
         {/* Smart Quick-Search Suggestions */}
         {(searchFocused || !search) && (
           <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-            <span className="text-[10px] font-bold text-[var(--app-muted)] shrink-0">Tez qidiruv:</span>
+            <span className="text-[10px] font-bold text-[var(--app-muted)] shrink-0">Tez:</span>
             {QUICK_SEARCH_TAGS.map((tag) => (
               <button
                 key={tag}
