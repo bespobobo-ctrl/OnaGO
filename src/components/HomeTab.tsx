@@ -14,14 +14,26 @@ import {
   BadgeCheck,
   ArrowRight,
   CheckCircle2,
-  Circle,
   Search,
   Snowflake,
   Tag,
+  CalendarDays,
+  Play,
+  BarChart3,
 } from "lucide-react";
 import { Article, HomeFeed, Product, SegmentOption, UserProfile } from "@/lib/types";
 import { formatUZS } from "@/lib/api";
 import { hapticImpact, hapticNotify, hapticSelect } from "@/lib/telegram";
+import {
+  formatClock,
+  getCurrentWeekDays,
+  getTasksForDate,
+  loadPlannerDb,
+  PlannerDatabase,
+  savePlannerDb,
+  toDateKey,
+} from "@/lib/plannerStore";
+import { MotherPlanner } from "./MotherPlanner";
 import { TabKey } from "./BottomNav";
 
 interface Props {
@@ -38,13 +50,6 @@ interface Props {
   onOpenProduct: (product: Product) => void;
   onOpenArticle: (article: Article) => void;
 }
-
-const DEFAULT_CHECKLIST = [
-  { id: "water", label: "Ko‘proq toza suv ichish" },
-  { id: "read", label: "Farzand bilan 15 daq kitob o‘qish" },
-  { id: "walk", label: "20 daqiqa toza havoda sayr" },
-  { id: "self", label: "O‘zingizga 15 daq dam berish" },
-];
 
 function getCleanDisplayName(firstName?: string | null): string {
   if (!firstName) return "Aziz ona";
@@ -76,20 +81,18 @@ export function HomeTab({
   onOpenArticle,
 }: Props) {
   const [copied, setCopied] = useState(false);
-  const [checkedIds, setCheckedIds] = useState<string[]>(["water"]);
+  const [plannerDb, setPlannerDb] = useState<PlannerDatabase>({});
+  const [plannerOpen, setPlannerOpen] = useState(false);
   const [quickQuery, setQuickQuery] = useState("");
 
   useEffect(() => {
-    const todayKey = `onalar_checklist_${new Date().toISOString().slice(0, 10)}`;
-    const saved = localStorage.getItem(todayKey);
-    if (saved) {
-      try {
-        setCheckedIds(JSON.parse(saved));
-      } catch {
-        // ignore
-      }
-    }
+    setPlannerDb(loadPlannerDb());
   }, []);
+
+  const updatePlannerDb = (next: PlannerDatabase) => {
+    setPlannerDb(next);
+    savePlannerDb(next);
+  };
 
   if (!feed) {
     return (
@@ -108,7 +111,14 @@ export function HomeTab({
   const displayName = getCleanDisplayName(user?.first_name);
   const timeGreeting = getTimeGreeting();
   const currentSeg = segments.find((s) => s.id === user?.segment);
-  const progressRatio = checkedIds.length / DEFAULT_CHECKLIST.length;
+  const todayKey = toDateKey(new Date());
+  const todayTasks = getTasksForDate(plannerDb, todayKey);
+  const completedToday = todayTasks.filter((t) => t.status === "completed").length;
+  const activeTask =
+    todayTasks.find((t) => t.status === "in_progress") ||
+    todayTasks.find((t) => t.status === "pending");
+  const weekDays = getCurrentWeekDays();
+  const progressRatio = todayTasks.length > 0 ? completedToday / todayTasks.length : 0;
   const ringRadius = 24;
   const ringCircumference = 2 * Math.PI * ringRadius;
   const ringOffset = ringCircumference * (1 - progressRatio);
@@ -120,15 +130,28 @@ export function HomeTab({
     setTimeout(() => setCopied(false), 1800);
   };
 
-  const toggleCheck = (id: string) => {
-    hapticImpact("light");
-    setCheckedIds((prev) => {
-      const next = prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id];
-      const todayKey = `onalar_checklist_${new Date().toISOString().slice(0, 10)}`;
-      localStorage.setItem(todayKey, JSON.stringify(next));
-      if (next.length === DEFAULT_CHECKLIST.length) hapticNotify("success");
-      return next;
+  const quickToggleTask = (taskId: string) => {
+    const now = new Date();
+    const updated = todayTasks.map((t) => {
+      if (t.id !== taskId) return t;
+      if (t.status === "pending") {
+        hapticImpact("medium");
+        return { ...t, status: "in_progress" as const, startedAt: now.toISOString(), completedAt: null };
+      }
+      if (t.status === "in_progress") {
+        hapticNotify("success");
+        const start = t.startedAt ? new Date(t.startedAt) : new Date(now.getTime() - t.durationMin * 60000);
+        const mins = Math.max(1, Math.round((now.getTime() - start.getTime()) / 60000));
+        return {
+          ...t,
+          status: "completed" as const,
+          completedAt: now.toISOString(),
+          actualMinutes: mins,
+        };
+      }
+      return t;
     });
+    updatePlannerDb({ ...plannerDb, [todayKey]: updated });
   };
 
   const handleQuickSearch = (e: React.FormEvent) => {
@@ -284,8 +307,16 @@ export function HomeTab({
             </button>
           </div>
 
-          {/* Animated Circular Habit Ring */}
-          <div className="relative flex h-16 w-16 shrink-0 items-center justify-center">
+          {/* Animated Circular Habit Ring (tap opens Planner) */}
+          <button
+            type="button"
+            onClick={() => {
+              hapticSelect();
+              setPlannerOpen(true);
+            }}
+            aria-label="Haftanoma va kunlik rejani ochish"
+            className="relative flex h-16 w-16 shrink-0 items-center justify-center active:scale-95 transition"
+          >
             <svg className="h-16 w-16 -rotate-90" viewBox="0 0 60 60">
               <circle
                 cx="30"
@@ -310,11 +341,11 @@ export function HomeTab({
             </svg>
             <div className="absolute inset-0 flex flex-col items-center justify-center">
               <span className="text-xs font-extrabold leading-none">
-                {checkedIds.length}/{DEFAULT_CHECKLIST.length}
+                {completedToday}/{todayTasks.length}
               </span>
               <span className="text-[9px] text-white/80 mt-0.5">reja</span>
             </div>
-          </div>
+          </button>
         </div>
       </section>
 
@@ -341,83 +372,158 @@ export function HomeTab({
         </button>
       </section>
 
-      {/* Weekly Checklist + Quick Services */}
-      <section className="grid grid-cols-2 gap-3 items-stretch">
-        <div className="card-surface rounded-[26px] p-3.5 flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] font-extrabold uppercase tracking-[0.12em] text-[var(--app-primary)]">
-                Bugungi cheklist
-              </span>
-              <span className="text-[10px] font-bold text-[var(--app-muted)]">
-                {checkedIds.length}/{DEFAULT_CHECKLIST.length}
-              </span>
+      {/* Professional Weekly Planner & Live Timeline Preview Card */}
+      <section className="card-surface rounded-[28px] p-4 space-y-3.5">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <div className="flex h-8 w-8 items-center justify-center rounded-full soft-surface text-[var(--app-primary)]">
+              <CalendarDays className="w-4 h-4" />
             </div>
-            <div className="mt-2.5 space-y-2">
-              {DEFAULT_CHECKLIST.map((item) => {
-                const done = checkedIds.includes(item.id);
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => toggleCheck(item.id)}
-                    className="flex w-full items-start gap-1.5 text-left text-[11px] leading-tight"
-                  >
-                    {done ? (
-                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-[var(--app-primary)] mt-0.5" />
-                    ) : (
-                      <Circle className="w-3.5 h-3.5 shrink-0 text-[var(--app-muted)]/60 mt-0.5" />
-                    )}
-                    <span className={done ? "line-through text-[var(--app-muted)]" : "font-medium"}>
-                      {item.label}
-                    </span>
-                  </button>
-                );
-              })}
+            <div>
+              <h2 className="text-sm font-extrabold leading-tight">Haftanoma va Kunlik Reja</h2>
+              <p className="text-[10px] text-[var(--app-muted)]">
+                Timeline • Aniq vaqtlar • Oylik hisobot
+              </p>
             </div>
           </div>
+          <button
+            type="button"
+            onClick={() => {
+              hapticSelect();
+              setPlannerOpen(true);
+            }}
+            className="inline-flex items-center gap-1 rounded-full soft-surface px-3 py-1.5 text-[11px] font-extrabold text-[var(--app-primary)] active:scale-95 transition"
+          >
+            <BarChart3 className="w-3 h-3" /> Hisobot
+          </button>
         </div>
 
-        <div className="flex flex-col gap-2.5">
-          {[
-            {
-              tab: "ai" as TabKey,
-              title: "OnaAI Chat",
-              sub: "O‘zbekcha yordamchi",
-              icon: Sparkles,
-            },
-            {
-              tab: "content" as TabKey,
-              title: "Ona va bola",
-              sub: "Tekshirilgan maslahatlar",
-              icon: BookOpen,
-            },
-            {
-              tab: "ai" as TabKey,
-              title: "AI Yangiliklar",
-              sub: "24 soatlik saralangan",
-              icon: Newspaper,
-            },
-          ].map((tile) => (
-            <button
-              key={tile.title}
-              type="button"
-              onClick={() => {
-                hapticImpact("light");
-                onNavigate(tile.tab);
-              }}
-              className="card-surface flex items-center gap-2.5 rounded-[20px] p-2.5 text-left active:scale-[0.98] transition"
-            >
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full ink-button">
-                <tile.icon className="w-3.5 h-3.5" />
-              </div>
-              <div className="min-w-0">
-                <div className="text-xs font-extrabold truncate">{tile.title}</div>
-                <div className="text-[10px] text-[var(--app-muted)] truncate">{tile.sub}</div>
-              </div>
-            </button>
-          ))}
+        {/* Compact 7-Day Strip */}
+        <div className="grid grid-cols-7 gap-1">
+          {weekDays.map((day) => {
+            const dTasks = getTasksForDate(plannerDb, day.dateKey);
+            const done = dTasks.filter((t) => t.status === "completed").length;
+            const allDone = dTasks.length > 0 && done === dTasks.length;
+            return (
+              <button
+                key={day.dateKey}
+                type="button"
+                onClick={() => {
+                  hapticSelect();
+                  setPlannerOpen(true);
+                }}
+                className={`flex flex-col items-center rounded-2xl py-1.5 transition ${
+                  day.isToday
+                    ? "bg-[var(--app-ink)] text-[var(--app-ink-contrast)] shadow-sm"
+                    : "soft-surface text-[var(--app-text)]"
+                }`}
+              >
+                <span className={`text-[9px] font-semibold ${day.isToday ? "opacity-80" : "text-[var(--app-muted)]"}`}>
+                  {day.dayShort}
+                </span>
+                <span className="text-[11px] font-extrabold mt-0.5">{day.dayNum}</span>
+                <span
+                  className={`mt-1 h-1.5 w-1.5 rounded-full ${
+                    allDone
+                      ? "bg-[var(--app-sage)]"
+                      : done > 0
+                      ? "bg-[var(--app-primary)]"
+                      : day.isToday
+                      ? "bg-current opacity-25"
+                      : "bg-[var(--app-border-subtle)]"
+                  }`}
+                />
+              </button>
+            );
+          })}
         </div>
+
+        {/* Next / Active Timeline Task Strip */}
+        {activeTask ? (
+          <div className="flex items-center justify-between gap-2.5 rounded-2xl soft-surface p-3">
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 text-[10px]">
+                <span className="font-extrabold text-[var(--app-primary)]">
+                  {activeTask.status === "in_progress"
+                    ? `⏱ Jarayonda (${formatClock(activeTask.startedAt)} dan)`
+                    : `🕒 ${activeTask.plannedTime} • ${activeTask.durationMin} daq`}
+                </span>
+                <span className="text-[var(--app-muted)]">• {activeTask.category}</span>
+              </div>
+              <div className="mt-0.5 text-xs font-extrabold truncate">{activeTask.title}</div>
+            </div>
+            <button
+              type="button"
+              onClick={() => quickToggleTask(activeTask.id)}
+              className={`shrink-0 inline-flex items-center gap-1 rounded-full px-3.5 py-2 text-[11px] font-extrabold active:scale-95 transition ${
+                activeTask.status === "in_progress"
+                  ? "bg-[var(--app-sage)] text-white"
+                  : "ink-button"
+              }`}
+            >
+              {activeTask.status === "in_progress" ? (
+                <>
+                  <Check className="w-3.5 h-3.5" /> Yakunlash
+                </>
+              ) : (
+                <>
+                  <Play className="w-3 h-3 fill-current" /> Boshlash
+                </>
+              )}
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setPlannerOpen(true)}
+            className="flex w-full items-center justify-between rounded-2xl bg-emerald-500/12 px-3.5 py-2.5 text-xs font-bold text-[var(--app-sage)]"
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <CheckCircle2 className="w-4 h-4" /> Bugungi barcha vazifalar bajarildi!
+            </span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+        )}
+      </section>
+
+      {/* 3 Sleek Quick Hub Tiles */}
+      <section className="grid grid-cols-3 gap-2.5">
+        {[
+          {
+            tab: "ai" as TabKey,
+            title: "OnaAI Chat",
+            sub: "Aqlli yordamchi",
+            icon: Sparkles,
+          },
+          {
+            tab: "content" as TabKey,
+            title: "Ona va bola",
+            sub: "Maslahatlar",
+            icon: BookOpen,
+          },
+          {
+            tab: "ai" as TabKey,
+            title: "Yangiliklar",
+            sub: "Tekshirilgan AI",
+            icon: Newspaper,
+          },
+        ].map((tile) => (
+          <button
+            key={tile.title}
+            type="button"
+            onClick={() => {
+              hapticImpact("light");
+              onNavigate(tile.tab);
+            }}
+            className="card-surface flex flex-col items-start rounded-[22px] p-3 text-left active:scale-[0.97] transition"
+          >
+            <div className="flex h-8 w-8 items-center justify-center rounded-full ink-button">
+              <tile.icon className="w-3.5 h-3.5" />
+            </div>
+            <div className="mt-2 text-xs font-extrabold truncate w-full">{tile.title}</div>
+            <div className="text-[10px] text-[var(--app-muted)] truncate w-full">{tile.sub}</div>
+          </button>
+        ))}
       </section>
 
       {/* Curated Products */}
@@ -501,7 +607,14 @@ export function HomeTab({
                   </button>
                 </div>
               </div>
-            </motion.div>
+              {plannerOpen && (
+        <MotherPlanner
+          db={plannerDb}
+          onUpdateDb={updatePlannerDb}
+          onClose={() => setPlannerOpen(false)}
+        />
+      )}
+    </motion.div>
           ))}
         </div>
       </section>
@@ -583,6 +696,13 @@ export function HomeTab({
             ))}
           </div>
         </section>
+      )}
+      {plannerOpen && (
+        <MotherPlanner
+          db={plannerDb}
+          onUpdateDb={updatePlannerDb}
+          onClose={() => setPlannerOpen(false)}
+        />
       )}
     </motion.div>
   );
