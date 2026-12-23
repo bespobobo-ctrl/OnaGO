@@ -20,6 +20,8 @@ import {
   SlidersHorizontal,
   Tag,
   BadgeCheck,
+  Sparkles,
+  RotateCcw,
 } from "lucide-react";
 import { CartSummary, Category, Order, Product, UserProfile } from "@/lib/types";
 import { apiRequest, formatUZS } from "@/lib/api";
@@ -44,6 +46,18 @@ interface Props {
 }
 
 type SortKey = "popular" | "price_asc" | "price_desc" | "discount";
+type PriceBand = "all" | "under150" | "150to250" | "over250";
+
+const QUICK_SEARCH_TAGS = ["Montessori", "Bodi", "Yostiq", "Ryukzak", "Ertak", "Oshxona"];
+const AGE_FILTER_OPTIONS = [
+  { id: "all", label: "Barcha yoshlar" },
+  { id: "pregnant", label: "🤰 Bo‘lajak ona" },
+  { id: "0-1", label: "👶 0–1 yosh" },
+  { id: "1-3", label: "🧸 1–3 yosh" },
+  { id: "3-6", label: "🎨 3–6 yosh" },
+  { id: "school", label: "📚 Maktab" },
+  { id: "homemaker", label: "🏡 Uy-ro‘zg‘or" },
+];
 
 function getProductVariants(product: Product): { label: string; options: string[] } {
   if (product.category_id === 1) {
@@ -84,9 +98,16 @@ export function ShopTab({
   onOrderCreated,
 }: Props) {
   const [search, setSearch] = useState("");
+  const [searchFocused, setSearchFocused] = useState(false);
   const [activeCategory, setActiveCategory] = useState<number | null>(null);
   const [sortBy, setSortBy] = useState<SortKey>("popular");
   const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const [discountOnly, setDiscountOnly] = useState(false);
+  const [highRatingOnly, setHighRatingOnly] = useState(false);
+  const [priceBand, setPriceBand] = useState<PriceBand>("all");
+  const [ageSegmentFilter, setAgeSegmentFilter] = useState<string>("all");
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [spotlightIndex, setSpotlightIndex] = useState(0);
   const [selectedVariant, setSelectedVariant] = useState<string>("");
   const [cartOpen, setCartOpen] = useState(false);
 
@@ -108,10 +129,41 @@ export function ShopTab({
     [products]
   );
 
+  const activeFiltersCount = useMemo(() => {
+    let c = 0;
+    if (priceBand !== "all") c++;
+    if (ageSegmentFilter !== "all") c++;
+    if (discountOnly) c++;
+    if (highRatingOnly) c++;
+    if (favoritesOnly) c++;
+    if (sortBy !== "popular") c++;
+    return c;
+  }, [priceBand, ageSegmentFilter, discountOnly, highRatingOnly, favoritesOnly, sortBy]);
+
+  const resetAllFilters = () => {
+    hapticSelect();
+    setSearch("");
+    setActiveCategory(null);
+    setSortBy("popular");
+    setFavoritesOnly(false);
+    setDiscountOnly(false);
+    setHighRatingOnly(false);
+    setPriceBand("all");
+    setAgeSegmentFilter("all");
+  };
+
   const filtered = useMemo(() => {
     const base = products.filter((p) => {
       if (favoritesOnly && !p.is_favorite) return false;
+      if (discountOnly && p.discount_percent <= 0) return false;
+      if (highRatingOnly && p.rating < 4.9) return false;
       if (activeCategory && p.category_id !== activeCategory) return false;
+      if (ageSegmentFilter !== "all" && !p.target_segments.includes(ageSegmentFilter)) {
+        return false;
+      }
+      if (priceBand === "under150" && p.price_uzs > 150000) return false;
+      if (priceBand === "150to250" && (p.price_uzs < 150000 || p.price_uzs > 250000)) return false;
+      if (priceBand === "over250" && p.price_uzs < 250000) return false;
       if (search.trim()) {
         const q = search.toLowerCase();
         return (
@@ -129,7 +181,19 @@ export function ShopTab({
       if (sortBy === "discount") return b.discount_percent - a.discount_percent;
       return b.reviews_count - a.reviews_count;
     });
-  }, [products, favoritesOnly, activeCategory, search, sortBy]);
+  }, [
+    products,
+    favoritesOnly,
+    discountOnly,
+    highRatingOnly,
+    activeCategory,
+    ageSegmentFilter,
+    priceBand,
+    search,
+    sortBy,
+  ]);
+
+  const spotlightProduct = hitProducts[spotlightIndex % Math.max(1, hitProducts.length)] || products[0];
 
   const getQtyInCart = (productId: number) =>
     cart.items.find((i) => i.product_id === productId)?.quantity || 0;
@@ -269,26 +333,165 @@ export function ShopTab({
         </div>
       </div>
 
-      {/* Unified Search Bar */}
-      <div className="relative flex items-center rounded-full card-surface px-3.5 py-2.5">
-        <Search className="w-4 h-4 text-[var(--app-muted)] shrink-0" />
-        <input
-          type="text"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Qidirish (Montessori, bodi, yostiq...)"
-          className="flex-1 bg-transparent pl-2.5 pr-2 text-xs outline-none placeholder:text-[var(--app-muted)]"
-        />
-        {search && (
+      {/* Unified Search Bar + Professional Filter Trigger */}
+      <div className="space-y-2">
+        <div className="flex items-center gap-2">
+          <div className="relative flex flex-1 items-center rounded-full card-surface px-3.5 py-2.5">
+            <Search className="w-4 h-4 text-[var(--app-muted)] shrink-0" />
+            <input
+              type="text"
+              value={search}
+              onFocus={() => setSearchFocused(true)}
+              onBlur={() => setTimeout(() => setSearchFocused(false), 180)}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Qidirish (Montessori, bodi, yostiq...)"
+              className="flex-1 bg-transparent pl-2.5 pr-2 text-xs outline-none placeholder:text-[var(--app-muted)]"
+            />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch("")}
+                className="flex h-5 w-5 items-center justify-center rounded-full soft-surface text-[var(--app-muted)]"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            )}
+          </div>
+
           <button
             type="button"
-            onClick={() => setSearch("")}
-            className="flex h-5 w-5 items-center justify-center rounded-full soft-surface text-[var(--app-muted)]"
+            onClick={() => {
+              hapticSelect();
+              setFilterOpen(true);
+            }}
+            aria-label="Filtrlar"
+            className={`relative flex h-10 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-xs font-extrabold transition active:scale-95 ${
+              activeFiltersCount > 0
+                ? "bg-[var(--app-primary)] text-white shadow-md"
+                : "card-surface text-[var(--app-text)]"
+            }`}
           >
-            <X className="w-3 h-3" />
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+            <span>Filtr</span>
+            {activeFiltersCount > 0 && (
+              <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-white text-[10px] font-extrabold text-[#1f161a] px-1">
+                {activeFiltersCount}
+              </span>
+            )}
           </button>
+        </div>
+
+        {/* Smart Quick-Search Suggestions */}
+        {(searchFocused || !search) && (
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+            <span className="text-[10px] font-bold text-[var(--app-muted)] shrink-0">Tez qidiruv:</span>
+            {QUICK_SEARCH_TAGS.map((tag) => (
+              <button
+                key={tag}
+                type="button"
+                onClick={() => {
+                  hapticSelect();
+                  setSearch(tag);
+                }}
+                className="shrink-0 rounded-full soft-surface px-2.5 py-1 text-[10px] font-bold text-[var(--app-text)] active:scale-95 transition"
+              >
+                {tag}
+              </button>
+            ))}
+          </div>
         )}
       </div>
+
+      {/* 3D INTERACTIVE SPOTLIGHT SHOWCASE (Captivates users immediately on entering Shop!) */}
+      {!search && !activeCategory && activeFiltersCount === 0 && spotlightProduct && (
+        <section className="relative overflow-hidden rounded-[32px] blossom-hero specular-rim p-4 text-white">
+          <div className="pointer-events-none absolute -right-12 -top-12 h-40 w-40 rounded-full bg-white/25 blur-2xl" />
+          <div className="pointer-events-none absolute -left-10 bottom-0 h-32 w-32 rounded-full bg-pink-200/30 blur-2xl" />
+
+          <div className="relative flex items-center justify-between gap-3">
+            <div className="min-w-0 flex-1 space-y-2">
+              <span className="inline-flex items-center gap-1 rounded-full bg-white/20 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider backdrop-blur-md">
+                <Sparkles className="w-3 h-3" /> 3D Vitrina • Xit
+              </span>
+              <h2 className="text-base font-extrabold leading-snug line-clamp-2">
+                {spotlightProduct.title}
+              </h2>
+              <div className="flex items-baseline gap-2">
+                <span className="text-base font-extrabold">
+                  {formatUZS(spotlightProduct.price_uzs)}
+                </span>
+                {spotlightProduct.old_price_uzs && (
+                  <span className="text-[11px] text-white/70 line-through">
+                    {formatUZS(spotlightProduct.old_price_uzs)}
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-2 pt-0.5">
+                <button
+                  type="button"
+                  onClick={() => openProductDetail(spotlightProduct)}
+                  className="pill-pearl inline-flex items-center gap-1 rounded-full px-3.5 py-1.5 text-[11px] font-extrabold active:scale-95 transition"
+                >
+                  Ko‘rish <ArrowRight className="w-3 h-3" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    hapticSelect();
+                    setSpotlightIndex((i) => (i + 1) % Math.max(1, hitProducts.length));
+                  }}
+                  className="rounded-full bg-white/18 px-3 py-1.5 text-[11px] font-bold text-white backdrop-blur-md active:scale-95 transition"
+                >
+                  Keyingi ↻
+                </button>
+              </div>
+            </div>
+
+            {/* 3D Floating Perspective Product Stage */}
+            <div className="shop-3d-stage shrink-0">
+              <motion.div
+                key={spotlightProduct.id}
+                initial={{ opacity: 0, rotateY: -22, scale: 0.9 }}
+                animate={{ opacity: 1, rotateY: 0, scale: 1 }}
+                transition={{ type: "spring", stiffness: 260, damping: 20 }}
+                onClick={() => openProductDetail(spotlightProduct)}
+                className="shop-3d-card relative h-32 w-32 cursor-pointer rounded-[24px] p-1 bg-white/25 backdrop-blur-md shadow-[0_22px_36px_-10px_rgba(31,22,26,0.5)] border border-white/40"
+              >
+                <img
+                  src={spotlightProduct.image_url}
+                  alt={spotlightProduct.title}
+                  className="h-full w-full rounded-[20px] object-cover"
+                />
+                {spotlightProduct.discount_percent > 0 && (
+                  <span className="absolute -right-2 -top-2 rounded-full bg-[#1f161a] px-2 py-0.5 text-[10px] font-extrabold text-white shadow-lg">
+                    -{spotlightProduct.discount_percent}%
+                  </span>
+                )}
+              </motion.div>
+            </div>
+          </div>
+
+          {/* 3D Stage Dots */}
+          <div className="relative mt-3 flex items-center justify-center gap-1.5">
+            {hitProducts.map((hp, idx) => (
+              <button
+                key={hp.id}
+                type="button"
+                aria-label={`Vitrina ${idx + 1}`}
+                onClick={() => {
+                  hapticSelect();
+                  setSpotlightIndex(idx);
+                }}
+                className={`h-1.5 rounded-full transition-all ${
+                  spotlightIndex % hitProducts.length === idx
+                    ? "w-5 bg-white"
+                    : "w-1.5 bg-white/40"
+                }`}
+              />
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Horizontal Category Chips */}
       <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
@@ -325,36 +528,46 @@ export function ShopTab({
         ))}
       </div>
 
-      {/* Sort Bar */}
-      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-        <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[var(--app-muted)] shrink-0 pr-1">
-          <SlidersHorizontal className="w-3 h-3" /> Saralash:
-        </span>
-        {(
-          [
-            ["popular", "Ommabop"],
-            ["discount", "Katta chegirma"],
-            ["price_asc", "Arzonroq"],
-            ["price_desc", "Qimmatroq"],
-          ] as [SortKey, string][]
-        ).map(([key, label]) => (
+      {/* Active Filter Summary Chips + Live Result Count */}
+      {(activeFiltersCount > 0 || search) && (
+        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+          <span className="font-bold text-[var(--app-muted)]">Topildi: {filtered.length} ta</span>
+          {priceBand !== "all" && (
+            <button
+              type="button"
+              onClick={() => setPriceBand("all")}
+              className="inline-flex items-center gap-1 rounded-full soft-surface px-2.5 py-0.5 font-bold text-[var(--app-primary)]"
+            >
+              Narx ×
+            </button>
+          )}
+          {ageSegmentFilter !== "all" && (
+            <button
+              type="button"
+              onClick={() => setAgeSegmentFilter("all")}
+              className="inline-flex items-center gap-1 rounded-full soft-surface px-2.5 py-0.5 font-bold text-[var(--app-primary)]"
+            >
+              Yosh ×
+            </button>
+          )}
+          {discountOnly && (
+            <button
+              type="button"
+              onClick={() => setDiscountOnly(false)}
+              className="inline-flex items-center gap-1 rounded-full soft-surface px-2.5 py-0.5 font-bold text-[var(--app-primary)]"
+            >
+              Chegirma ×
+            </button>
+          )}
           <button
-            key={key}
             type="button"
-            onClick={() => {
-              hapticSelect();
-              setSortBy(key);
-            }}
-            className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold transition ${
-              sortBy === key
-                ? "bg-[var(--app-primary)] text-white"
-                : "soft-surface text-[var(--app-muted)]"
-            }`}
+            onClick={resetAllFilters}
+            className="ml-auto inline-flex items-center gap-1 text-[10px] font-bold text-[var(--app-muted)]"
           >
-            {label}
+            <RotateCcw className="w-3 h-3" /> Tozalash
           </button>
-        ))}
-      </div>
+        </div>
+      )}
 
       {/* Bestsellers / Weekly Hits Carousel (shown on default view) */}
       {!search && !activeCategory && !favoritesOnly && hitProducts.length > 0 && (
@@ -787,6 +1000,175 @@ export function ShopTab({
               >
                 <PhoneCall className="w-4 h-4" />
               </a>
+            </div>
+          </motion.div>
+        </div>
+      )}
+
+      {/* PROFESSIONAL FILTER BOTTOM SHEET */}
+      {filterOpen && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#171015]/65 backdrop-blur-md">
+          <motion.div
+            initial={{ y: "100%" }}
+            animate={{ y: 0 }}
+            transition={{ type: "spring", stiffness: 320, damping: 32 }}
+            className="w-full max-w-md rounded-t-[34px] glass-strong p-5 max-h-[88vh] overflow-y-auto no-scrollbar space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-lg font-extrabold">Aqlli filtrlar</h2>
+                <p className="text-[11px] text-[var(--app-muted)]">
+                  Mos mahsulotlarni 1 soniyada toping
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setFilterOpen(false)}
+                className="flex h-8 w-8 items-center justify-center rounded-full soft-surface"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Sort */}
+            <div className="space-y-1.5">
+              <div className="text-[10px] font-extrabold uppercase tracking-wider text-[var(--app-muted)]">
+                Saralash
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                {(
+                  [
+                    ["popular", "🔥 Eng ommabop"],
+                    ["discount", "🏷️ Katta chegirma"],
+                    ["price_asc", "⬇️ Arzonroq"],
+                    ["price_desc", "⬆️ Qimmatroq"],
+                  ] as [SortKey, string][]
+                ).map(([k, label]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => {
+                      hapticSelect();
+                      setSortBy(k);
+                    }}
+                    className={`rounded-2xl py-2.5 px-3 text-xs font-bold text-left transition ${
+                      sortBy === k
+                        ? "bg-[var(--app-ink)] text-[var(--app-ink-contrast)] shadow-sm"
+                        : "soft-surface text-[var(--app-text)]"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Price Range */}
+            <div className="space-y-1.5">
+              <div className="text-[10px] font-extrabold uppercase tracking-wider text-[var(--app-muted)]">
+                Narx oralig‘i
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                {(
+                  [
+                    ["all", "Barcha narxlar"],
+                    ["under150", "150 000 so‘mgacha"],
+                    ["150to250", "150k – 250k so‘m"],
+                    ["over250", "250 000 so‘mdan yuqori"],
+                  ] as [PriceBand, string][]
+                ).map(([k, label]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => {
+                      hapticSelect();
+                      setPriceBand(k);
+                    }}
+                    className={`rounded-2xl py-2.5 px-3 text-xs font-bold text-left transition ${
+                      priceBand === k
+                        ? "bg-[var(--app-ink)] text-[var(--app-ink-contrast)] shadow-sm"
+                        : "soft-surface text-[var(--app-text)]"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Age / Segment Filter */}
+            <div className="space-y-1.5">
+              <div className="text-[10px] font-extrabold uppercase tracking-wider text-[var(--app-muted)]">
+                Yosh va segment
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {AGE_FILTER_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => {
+                      hapticSelect();
+                      setAgeSegmentFilter(opt.id);
+                    }}
+                    className={`rounded-full px-3 py-1.5 text-xs font-bold transition ${
+                      ageSegmentFilter === opt.id
+                        ? "bg-[var(--app-primary)] text-white"
+                        : "soft-surface text-[var(--app-text)]"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Quick Toggles */}
+            <div className="space-y-2">
+              <div className="text-[10px] font-extrabold uppercase tracking-wider text-[var(--app-muted)]">
+                Qo‘shimcha shartlar
+              </div>
+              {[
+                { label: "🏷️ Faqat chegirmadagi mahsulotlar", val: discountOnly, set: setDiscountOnly },
+                { label: "⭐ Yuqori reyting (4.9+)", val: highRatingOnly, set: setHighRatingOnly },
+                { label: "❤️ Faqat sevimlilarim", val: favoritesOnly, set: setFavoritesOnly },
+              ].map((t) => (
+                <label
+                  key={t.label}
+                  className="flex items-center justify-between rounded-2xl soft-surface px-3.5 py-2.5 text-xs font-bold cursor-pointer"
+                >
+                  <span>{t.label}</span>
+                  <input
+                    type="checkbox"
+                    checked={t.val}
+                    onChange={() => {
+                      hapticSelect();
+                      t.set(!t.val);
+                    }}
+                    className="h-4 w-4 accent-[var(--app-primary)]"
+                  />
+                </label>
+              ))}
+            </div>
+
+            {/* Actions */}
+            <div className="flex gap-2 pt-1">
+              <button
+                type="button"
+                onClick={resetAllFilters}
+                className="rounded-full soft-surface px-4 py-3 text-xs font-extrabold text-[var(--app-muted)]"
+              >
+                Tozalash
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  hapticImpact("light");
+                  setFilterOpen(false);
+                }}
+                className="flex-1 rounded-full bg-[var(--app-primary)] py-3 text-sm font-extrabold text-white shadow-lg shadow-rose-500/25"
+              >
+                Ko‘rsatish ({filtered.length} ta)
+              </button>
             </div>
           </motion.div>
         </div>

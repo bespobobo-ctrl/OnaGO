@@ -217,6 +217,31 @@ html.tg-dark .winter-frost-top {
   animation: winter-fall linear infinite;
 }
 
+/* 3D Shop Spotlight Showcase (60fps GPU-accelerated) */
+@keyframes float-3d {
+  0%, 100% {
+    transform: perspective(900px) rotateY(-8deg) rotateX(4deg) translateY(0px);
+  }
+  50% {
+    transform: perspective(900px) rotateY(7deg) rotateX(-3deg) translateY(-6px);
+  }
+}
+
+.shop-3d-stage {
+  perspective: 1000px;
+}
+
+.shop-3d-card {
+  transform-style: preserve-3d;
+  animation: float-3d 6s ease-in-out infinite;
+  will-change: transform;
+}
+
+html.perf-low .shop-3d-card {
+  animation: none !important;
+  transform: none !important;
+}
+
 html.perf-low .winter-layer {
   display: none !important;
 }
