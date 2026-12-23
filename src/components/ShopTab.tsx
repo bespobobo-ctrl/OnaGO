@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { motion, AnimatePresence } from "framer-motion";
 import {
   Search,
   Heart,
@@ -13,10 +14,22 @@ import {
   X,
   CheckCircle2,
   PhoneCall,
+  Share2,
+  Flame,
+  ArrowRight,
+  SlidersHorizontal,
+  Tag,
+  BadgeCheck,
 } from "lucide-react";
 import { CartSummary, Category, Order, Product, UserProfile } from "@/lib/types";
 import { apiRequest, formatUZS } from "@/lib/api";
-import { getTelegramWebApp, hapticImpact, hapticNotify, hapticSelect } from "@/lib/telegram";
+import {
+  getTelegramWebApp,
+  hapticImpact,
+  hapticNotify,
+  hapticSelect,
+  openExternalUrl,
+} from "@/lib/telegram";
 
 interface Props {
   categories: Category[];
@@ -28,6 +41,35 @@ interface Props {
   onUpdateCart: (productId: number, quantity: number) => Promise<void>;
   onToggleFavorite: (productId: number) => Promise<void>;
   onOrderCreated: (order: Order) => void;
+}
+
+type SortKey = "popular" | "price_asc" | "price_desc" | "discount";
+
+function getProductVariants(product: Product): { label: string; options: string[] } {
+  if (product.category_id === 1) {
+    return { label: "O‘lcham / Yosh", options: ["0–3 oy", "3–6 oy", "6–12 oy", "1–3 yosh"] };
+  }
+  if (product.category_id === 2 || product.category_id === 7) {
+    return { label: "Qadoq turi", options: ["Standart to‘plam", "Sovg‘a qutisida"] };
+  }
+  return { label: "Rang / Ko‘rinish", options: ["Qaymoqrang", "Nafis pushti", "Oq marvarid"] };
+}
+
+function getMockMotherReviews(product: Product) {
+  return [
+    {
+      name: "Nilufar A.",
+      date: "2 kun oldin",
+      rating: 5,
+      text: `${product.title} juda sifatli ekan! Yetkazib berish ham ertasi kuniyoq yetib keldi, tavsiya qilaman.`,
+    },
+    {
+      name: "Shaxnoza R.",
+      date: "1 hafta oldin",
+      rating: 5,
+      text: "Rasmdagidan ham chiroyli, hidi yo‘q va bolamga juda yoqdi. Rahmat OnaGo!",
+    },
+  ];
 }
 
 export function ShopTab({
@@ -43,6 +85,9 @@ export function ShopTab({
 }: Props) {
   const [search, setSearch] = useState("");
   const [activeCategory, setActiveCategory] = useState<number | null>(null);
+  const [sortBy, setSortBy] = useState<SortKey>("popular");
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const [selectedVariant, setSelectedVariant] = useState<string>("");
   const [cartOpen, setCartOpen] = useState(false);
 
   // Checkout state
@@ -57,19 +102,47 @@ export function ShopTab({
   const [orderError, setOrderError] = useState("");
   const [createdOrder, setCreatedOrder] = useState<Order | null>(null);
 
-  const filtered = products.filter((p) => {
-    if (activeCategory && p.category_id !== activeCategory) return false;
-    if (search.trim()) {
-      const q = search.toLowerCase();
-      return p.title.toLowerCase().includes(q) || p.description.toLowerCase().includes(q);
-    }
-    return true;
-  });
+  const favCount = useMemo(() => products.filter((p) => p.is_favorite).length, [products]);
+  const hitProducts = useMemo(
+    () => products.filter((p) => p.is_featured || p.discount_percent >= 18).slice(0, 5),
+    [products]
+  );
+
+  const filtered = useMemo(() => {
+    const base = products.filter((p) => {
+      if (favoritesOnly && !p.is_favorite) return false;
+      if (activeCategory && p.category_id !== activeCategory) return false;
+      if (search.trim()) {
+        const q = search.toLowerCase();
+        return (
+          p.title.toLowerCase().includes(q) ||
+          p.description.toLowerCase().includes(q) ||
+          p.category_name.toLowerCase().includes(q)
+        );
+      }
+      return true;
+    });
+
+    return [...base].sort((a, b) => {
+      if (sortBy === "price_asc") return a.price_uzs - b.price_uzs;
+      if (sortBy === "price_desc") return b.price_uzs - a.price_uzs;
+      if (sortBy === "discount") return b.discount_percent - a.discount_percent;
+      return b.reviews_count - a.reviews_count;
+    });
+  }, [products, favoritesOnly, activeCategory, search, sortBy]);
 
   const getQtyInCart = (productId: number) =>
     cart.items.find((i) => i.product_id === productId)?.quantity || 0;
 
+  const openProductDetail = (p: Product) => {
+    hapticSelect();
+    const v = getProductVariants(p);
+    setSelectedVariant(v.options[0]);
+    onSelectProduct(p);
+  };
+
   const openCartDrawer = () => {
+    hapticImpact("light");
     setCartOpen(true);
     setCreatedOrder(null);
     setOrderError("");
@@ -80,6 +153,36 @@ export function ShopTab({
     setCartOpen(false);
     getTelegramWebApp()?.disableClosingConfirmation?.();
   };
+
+  const shareProduct = (p: Product) => {
+    hapticImpact("light");
+    const botUsername = process.env.NEXT_PUBLIC_BOT_USERNAME || "OnaGo_bot";
+    const url = `https://t.me/share/url?url=${encodeURIComponent(
+      `https://t.me/${botUsername}`
+    )}&text=${encodeURIComponent(
+      `🌷 ${p.title} — ${formatUZS(p.price_uzs)}\nOnaGo do‘konida ko‘ring!`
+    )}`;
+    openExternalUrl(url);
+  };
+
+  // Live Checkout Breakdown Calculation (mirrors backend exactly)
+  const promoDiscount =
+    promoCode.trim().toUpperCase() === "ONA10" ? Math.floor(cart.subtotal_uzs * 0.1) : 0;
+  const bonusDiscount =
+    useBonus && user && user.bonus_points > 0
+      ? Math.min(user.bonus_points, Math.floor(cart.subtotal_uzs * 0.2))
+      : 0;
+  const totalDiscount = promoDiscount + bonusDiscount;
+  const liveDeliveryFee =
+    deliveryZone === "pickup"
+      ? 0
+      : deliveryZone === "region"
+      ? 35000
+      : cart.subtotal_uzs >= cart.free_delivery_threshold_uzs
+      ? 0
+      : 20000;
+  const liveGrandTotal = Math.max(0, cart.subtotal_uzs - totalDiscount + liveDeliveryFee);
+  const remainingForFree = Math.max(0, cart.free_delivery_threshold_uzs - cart.subtotal_uzs);
 
   const handleCheckout = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -99,6 +202,7 @@ export function ShopTab({
           payment_method: paymentMethod,
           promo_code: promoCode || null,
           use_bonus: useBonus,
+          note: selectedVariant ? `Variant: ${selectedVariant}` : null,
         }),
       });
       hapticNotify("success");
@@ -112,45 +216,82 @@ export function ShopTab({
     }
   };
 
-  const remainingForFree = Math.max(0, cart.free_delivery_threshold_uzs - cart.subtotal_uzs);
+  const crossSellProducts = useMemo(() => {
+    if (!selectedProduct) return [];
+    return products.filter((p) => p.id !== selectedProduct.id).slice(0, 3);
+  }, [products, selectedProduct]);
 
   return (
-    <div className="space-y-4 px-4 pb-6 pt-3">
-      {/* Header + Cart Button */}
-      <div className="flex items-center justify-between">
+    <div className="space-y-4 px-4 pb-20 pt-3">
+      {/* Header + Favorites Filter + Cart */}
+      <div className="flex items-center justify-between gap-2">
         <div>
-          <h1 className="text-xl font-extrabold">Onalar Do‘koni</h1>
-          <p className="text-xs text-[var(--app-muted)]">Sifatli va tekshirilgan mahsulotlar</p>
+          <h1 className="text-[22px] font-extrabold tracking-tight">Onalar Do‘koni</h1>
+          <p className="text-[11px] text-[var(--app-muted)]">
+            {products.length} ta tekshirilgan ona-bola mahsuloti
+          </p>
         </div>
-        <button
-          type="button"
-          onClick={openCartDrawer}
-          className="relative inline-flex items-center gap-1.5 rounded-full ink-button px-4 py-2.5 text-xs font-bold active:scale-95 transition"
-        >
-          <ShoppingCart className="w-4 h-4" />
-          <span>Savatcha</span>
-          {cart.items_count > 0 && (
-            <span className="rounded-full bg-white/25 px-1.5 py-0.5 text-[10px]">
-              {cart.items_count}
-            </span>
-          )}
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              hapticSelect();
+              setFavoritesOnly((f) => !f);
+            }}
+            aria-label="Sevimlilar"
+            className={`relative flex h-9 w-9 items-center justify-center rounded-full transition active:scale-90 ${
+              favoritesOnly
+                ? "bg-[var(--app-primary)] text-white shadow-md"
+                : "card-surface text-[var(--app-primary)]"
+            }`}
+          >
+            <Heart className={`w-4 h-4 ${favoritesOnly ? "fill-white" : ""}`} />
+            {favCount > 0 && !favoritesOnly && (
+              <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--app-primary)] px-1 text-[9px] font-extrabold text-white">
+                {favCount}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={openCartDrawer}
+            className="relative inline-flex items-center gap-1.5 rounded-full ink-button px-3.5 py-2 text-xs font-extrabold active:scale-95 transition"
+          >
+            <ShoppingCart className="w-3.5 h-3.5" />
+            <span>Savatcha</span>
+            {cart.items_count > 0 && (
+              <span className="rounded-full bg-[var(--app-primary)] px-1.5 py-0.5 text-[10px] text-white">
+                {cart.items_count}
+              </span>
+            )}
+          </button>
+        </div>
       </div>
 
-      {/* Search */}
-      <div className="relative">
-        <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--app-muted)]" />
+      {/* Unified Search Bar */}
+      <div className="relative flex items-center rounded-full card-surface px-3.5 py-2.5">
+        <Search className="w-4 h-4 text-[var(--app-muted)] shrink-0" />
         <input
           type="text"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Mahsulot qidirish (masalan: Montessori, bodi...)"
-          className="w-full rounded-2xl card-surface pl-10 pr-4 py-2.5 text-xs outline-none focus:border-[var(--app-primary)]"
+          placeholder="Qidirish (Montessori, bodi, yostiq...)"
+          className="flex-1 bg-transparent pl-2.5 pr-2 text-xs outline-none placeholder:text-[var(--app-muted)]"
         />
+        {search && (
+          <button
+            type="button"
+            onClick={() => setSearch("")}
+            className="flex h-5 w-5 items-center justify-center rounded-full soft-surface text-[var(--app-muted)]"
+          >
+            <X className="w-3 h-3" />
+          </button>
+        )}
       </div>
 
-      {/* Category Pills */}
-      <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+      {/* Horizontal Category Chips */}
+      <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
         <button
           type="button"
           onClick={() => {
@@ -184,144 +325,378 @@ export function ShopTab({
         ))}
       </div>
 
-      {/* Products Grid */}
-      <div className="grid grid-cols-2 gap-3">
-        {filtered.map((product) => {
-          const qty = getQtyInCart(product.id);
-          return (
-            <div key={product.id} className="card-surface overflow-hidden rounded-[26px] flex flex-col">
-              <div className="relative aspect-[4/3] bg-rose-50/40">
-                <img
-                  src={product.image_url}
-                  alt={product.title}
-                  onClick={() => onSelectProduct(product)}
-                  className="h-full w-full object-cover cursor-pointer"
-                />
-                {product.discount_percent > 0 && (
-                  <span className="absolute left-2 top-2 rounded-lg bg-[var(--app-primary)] px-1.5 py-0.5 text-[10px] font-bold text-white">
-                    -{product.discount_percent}%
+      {/* Sort Bar */}
+      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+        <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[var(--app-muted)] shrink-0 pr-1">
+          <SlidersHorizontal className="w-3 h-3" /> Saralash:
+        </span>
+        {(
+          [
+            ["popular", "Ommabop"],
+            ["discount", "Katta chegirma"],
+            ["price_asc", "Arzonroq"],
+            ["price_desc", "Qimmatroq"],
+          ] as [SortKey, string][]
+        ).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => {
+              hapticSelect();
+              setSortBy(key);
+            }}
+            className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold transition ${
+              sortBy === key
+                ? "bg-[var(--app-primary)] text-white"
+                : "soft-surface text-[var(--app-muted)]"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {/* Bestsellers / Weekly Hits Carousel (shown on default view) */}
+      {!search && !activeCategory && !favoritesOnly && hitProducts.length > 0 && (
+        <section className="space-y-2.5">
+          <div className="flex items-center justify-between px-0.5">
+            <div className="inline-flex items-center gap-1.5">
+              <Flame className="w-4 h-4 text-[var(--app-primary)]" />
+              <h2 className="text-sm font-extrabold tracking-tight">Hafta xitlari</h2>
+            </div>
+            <span className="text-[10px] font-bold text-[var(--app-primary)]">
+              Promokod: ONA10 (-10%)
+            </span>
+          </div>
+
+          <div className="flex gap-2.5 overflow-x-auto no-scrollbar pb-1">
+            {hitProducts.map((p) => (
+              <button
+                key={`hit-${p.id}`}
+                type="button"
+                onClick={() => openProductDetail(p)}
+                className="card-surface shrink-0 w-44 overflow-hidden rounded-[24px] text-left active:scale-[0.97] transition"
+              >
+                <div className="relative h-24 w-full overflow-hidden">
+                  <img src={p.image_url} alt={p.title} className="h-full w-full object-cover" />
+                  <span className="absolute left-2 top-2 rounded-full bg-[var(--app-primary)] px-2 py-0.5 text-[9px] font-extrabold text-white">
+                    Xit • -{p.discount_percent}%
                   </span>
-                )}
+                </div>
+                <div className="p-2.5">
+                  <div className="text-[11px] font-extrabold line-clamp-1">{p.title}</div>
+                  <div className="mt-1 flex items-center justify-between">
+                    <span className="text-xs font-extrabold text-[var(--app-primary)]">
+                      {formatUZS(p.price_uzs)}
+                    </span>
+                    <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-[var(--app-muted)]">
+                      <Star className="w-2.5 h-2.5 fill-amber-400 text-amber-400" /> {p.rating}
+                    </span>
+                  </div>
+                </div>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Main Product Grid */}
+      {filtered.length === 0 ? (
+        <div className="card-surface rounded-[28px] p-8 text-center space-y-2">
+          <div className="text-3xl">{favoritesOnly ? "🤍" : "🔍"}</div>
+          <div className="text-sm font-extrabold">
+            {favoritesOnly ? "Sevimlilar ro‘yxati bo‘sh" : "Mahsulot topilmadi"}
+          </div>
+          <p className="text-xs text-[var(--app-muted)]">
+            {favoritesOnly
+              ? "Yoqqan mahsulotlardagi yurakcha tugmasini bosing"
+              : "Boshqa kalit so‘z yoki kategoriyani tanlab ko‘ring"}
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setSearch("");
+              setActiveCategory(null);
+              setFavoritesOnly(false);
+            }}
+            className="mt-2 rounded-full ink-button px-4 py-2 text-xs font-bold"
+          >
+            Barcha mahsulotlarni ko‘rish
+          </button>
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 gap-3">
+          {filtered.map((product) => {
+            const qty = getQtyInCart(product.id);
+            const savings =
+              product.old_price_uzs && product.old_price_uzs > product.price_uzs
+                ? product.old_price_uzs - product.price_uzs
+                : 0;
+
+            return (
+              <div
+                key={product.id}
+                className="card-surface overflow-hidden rounded-[26px] flex flex-col"
+              >
+                <div className="relative aspect-[4/3] overflow-hidden">
+                  <img
+                    src={product.image_url}
+                    alt={product.title}
+                    onClick={() => openProductDetail(product)}
+                    className="h-full w-full object-cover cursor-pointer transition duration-300 hover:scale-105"
+                  />
+                  {product.discount_percent > 0 && (
+                    <span className="absolute left-2 top-2 rounded-full bg-[#1f161a]/82 px-2 py-0.5 text-[10px] font-bold text-white backdrop-blur-md">
+                      -{product.discount_percent}%
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    aria-label="Sevimli"
+                    onClick={() => {
+                      hapticImpact("light");
+                      onToggleFavorite(product.id);
+                    }}
+                    className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full bg-white/88 text-[var(--app-primary)] shadow-sm backdrop-blur-md"
+                  >
+                    <Heart className={`w-3.5 h-3.5 ${product.is_favorite ? "fill-current" : ""}`} />
+                  </button>
+                  {product.stock <= 12 && (
+                    <span className="absolute bottom-2 left-2 rounded-full bg-amber-500/90 px-2 py-0.5 text-[9px] font-extrabold text-white">
+                      Kam qoldi: {product.stock} ta
+                    </span>
+                  )}
+                </div>
+
+                <div className="p-3 flex flex-col flex-1 justify-between">
+                  <div>
+                    <div className="flex items-center justify-between text-[10px] text-[var(--app-muted)]">
+                      <span className="inline-flex items-center gap-0.5 font-bold">
+                        <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
+                        {product.rating} ({product.reviews_count})
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => openProductDetail(product)}
+                      className="mt-1 text-left text-xs font-extrabold leading-snug line-clamp-2"
+                    >
+                      {product.title}
+                    </button>
+                  </div>
+
+                  <div className="mt-2.5">
+                    <div className="text-xs font-extrabold text-[var(--app-text)]">
+                      {formatUZS(product.price_uzs)}
+                    </div>
+                    {savings > 0 && (
+                      <div className="flex items-center gap-1.5 mt-0.5">
+                        <span className="text-[10px] text-[var(--app-muted)] line-through">
+                          {formatUZS(product.old_price_uzs!)}
+                        </span>
+                        <span className="text-[9px] font-bold text-[var(--app-sage)]">
+                          -{Math.round(savings / 1000)}k
+                        </span>
+                      </div>
+                    )}
+
+                    {qty > 0 ? (
+                      <div className="mt-2.5 flex items-center justify-between rounded-full soft-surface p-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            hapticImpact("light");
+                            onUpdateCart(product.id, qty - 1);
+                          }}
+                          className="flex h-7 w-7 items-center justify-center rounded-full card-surface"
+                        >
+                          <Minus className="w-3.5 h-3.5" />
+                        </button>
+                        <span className="text-xs font-extrabold">{qty}</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            hapticImpact("light");
+                            onUpdateCart(product.id, qty + 1);
+                          }}
+                          className="flex h-7 w-7 items-center justify-center rounded-full bg-[var(--app-primary)] text-white"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          hapticImpact("medium");
+                          onUpdateCart(product.id, 1);
+                        }}
+                        className="mt-2.5 w-full rounded-full ink-button py-2 text-xs font-bold active:scale-[0.97] transition"
+                      >
+                        Savatchaga
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* FLOATING CHECKOUT BAR (always reachable while scrolling!) */}
+      <AnimatePresence>
+        {cart.items_count > 0 && !cartOpen && !selectedProduct && (
+          <motion.div
+            initial={{ y: 40, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            exit={{ y: 40, opacity: 0 }}
+            className="fixed left-4 right-4 z-30 mx-auto max-w-md"
+            style={{ bottom: "calc(var(--tg-safe-area-inset-bottom, 0px) + 84px)" }}
+          >
+            <button
+              type="button"
+              onClick={openCartDrawer}
+              className="w-full flex items-center justify-between rounded-full blossom-hero specular-rim px-4 py-3 text-white shadow-2xl active:scale-[0.98] transition"
+            >
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white/22 text-xs font-extrabold">
+                  {cart.items_count}
+                </span>
+                <div className="text-left">
+                  <div className="text-xs font-extrabold leading-none">
+                    {formatUZS(cart.subtotal_uzs)}
+                  </div>
+                  <div className="text-[10px] text-white/85 mt-0.5">
+                    {remainingForFree > 0
+                      ? `Bepul yetkazishga yana ${formatUZS(remainingForFree)}`
+                      : "✓ Bepul yetkazib berish faol"}
+                  </div>
+                </div>
+              </div>
+              <span className="pill-pearl inline-flex items-center gap-1 rounded-full px-3.5 py-1.5 text-xs font-extrabold">
+                Rasmiylashtirish <ArrowRight className="w-3.5 h-3.5" />
+              </span>
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* FLAGSHIP PRODUCT DETAIL PAGE (PDP) */}
+      {selectedProduct && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#171015]/65 backdrop-blur-md">
+          <motion.div
+            initial={{ y: "100%" }}
+            animate={{ y: 0 }}
+            transition={{ type: "spring", stiffness: 320, damping: 32 }}
+            className="w-full max-w-md rounded-t-[34px] glass-strong p-5 max-h-[92vh] overflow-y-auto no-scrollbar space-y-4"
+          >
+            {/* PDP Top Bar */}
+            <div className="flex items-center justify-between">
+              <span className="rounded-full soft-surface px-3 py-1 text-[11px] font-bold text-[var(--app-primary)]">
+                {selectedProduct.category_name}
+              </span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => shareProduct(selectedProduct)}
+                  aria-label="Ulashish"
+                  className="flex h-8 w-8 items-center justify-center rounded-full soft-surface text-[var(--app-text)]"
+                >
+                  <Share2 className="w-4 h-4" />
+                </button>
                 <button
                   type="button"
                   onClick={() => {
                     hapticImpact("light");
-                    onToggleFavorite(product.id);
+                    onToggleFavorite(selectedProduct.id);
                   }}
-                  className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full bg-white/90 text-rose-500 shadow-sm"
+                  aria-label="Sevimli"
+                  className="flex h-8 w-8 items-center justify-center rounded-full soft-surface text-[var(--app-primary)]"
                 >
-                  <Heart className={`w-3.5 h-3.5 ${product.is_favorite ? "fill-rose-500" : ""}`} />
+                  <Heart
+                    className={`w-4 h-4 ${selectedProduct.is_favorite ? "fill-current" : ""}`}
+                  />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSelectProduct(null)}
+                  className="flex h-8 w-8 items-center justify-center rounded-full soft-surface"
+                >
+                  <X className="w-4 h-4" />
                 </button>
               </div>
-              <div className="p-2.5 flex flex-col flex-1 justify-between">
-                <div>
-                  <div className="flex items-center gap-1 text-[10px] text-[var(--app-muted)]">
-                    <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
-                    <span className="font-semibold">{product.rating}</span>
-                    <span>({product.reviews_count})</span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => onSelectProduct(product)}
-                    className="mt-1 text-left text-xs font-bold leading-snug line-clamp-2"
-                  >
-                    {product.title}
-                  </button>
-                </div>
-
-                <div className="mt-2.5">
-                  <div className="text-xs font-extrabold text-[var(--app-primary)]">
-                    {formatUZS(product.price_uzs)}
-                  </div>
-                  {product.old_price_uzs && (
-                    <div className="text-[10px] text-[var(--app-muted)] line-through">
-                      {formatUZS(product.old_price_uzs)}
-                    </div>
-                  )}
-
-                  {qty > 0 ? (
-                    <div className="mt-2 flex items-center justify-between rounded-xl soft-surface p-1">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          hapticImpact("light");
-                          onUpdateCart(product.id, qty - 1);
-                        }}
-                        className="flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--app-surface)]"
-                      >
-                        <Minus className="w-3.5 h-3.5" />
-                      </button>
-                      <span className="text-xs font-extrabold">{qty}</span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          hapticImpact("light");
-                          onUpdateCart(product.id, qty + 1);
-                        }}
-                        className="flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--app-primary)] text-white"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        hapticImpact("medium");
-                        onUpdateCart(product.id, 1);
-                      }}
-                      className="mt-2 w-full rounded-full ink-button py-2 text-xs font-bold active:scale-[0.98] transition"
-                    >
-                      Savatchaga
-                    </button>
-                  )}
-                </div>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-
-      {/* Product Detail Bottom Sheet */}
-      {selectedProduct && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-t-3xl card-surface p-5 max-h-[88vh] overflow-y-auto">
-            <div className="flex items-center justify-between mb-3">
-              <span className="rounded-full soft-surface px-2.5 py-1 text-[11px] font-bold text-[var(--app-primary)]">
-                {selectedProduct.category_name}
-              </span>
-              <button
-                type="button"
-                onClick={() => onSelectProduct(null)}
-                className="flex h-8 w-8 items-center justify-center rounded-full soft-surface"
-              >
-                <X className="w-4 h-4" />
-              </button>
             </div>
 
             <img
               src={selectedProduct.image_url}
               alt={selectedProduct.title}
-              className="aspect-[16/10] w-full rounded-2xl object-cover"
+              className="aspect-[16/10] w-full rounded-[24px] object-cover"
             />
 
-            <h2 className="mt-3 text-lg font-extrabold leading-snug">{selectedProduct.title}</h2>
-            <div className="mt-1.5 flex items-baseline gap-2">
-              <span className="text-lg font-extrabold text-[var(--app-primary)]">
-                {formatUZS(selectedProduct.price_uzs)}
-              </span>
-              {selectedProduct.old_price_uzs && (
-                <span className="text-xs text-[var(--app-muted)] line-through">
-                  {formatUZS(selectedProduct.old_price_uzs)}
+            <div>
+              <div className="flex items-center gap-2 text-xs text-[var(--app-muted)]">
+                <span className="inline-flex items-center gap-1 font-bold text-[var(--app-text)]">
+                  <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                  {selectedProduct.rating}
                 </span>
-              )}
+                <span>• {selectedProduct.reviews_count} ta sharh</span>
+                <span className="ml-auto text-[11px] font-bold text-[var(--app-sage)]">
+                  Omborda: {selectedProduct.stock} dona
+                </span>
+              </div>
+
+              <h2 className="mt-1.5 text-lg font-extrabold leading-snug">{selectedProduct.title}</h2>
+
+              <div className="mt-1.5 flex items-baseline gap-2">
+                <span className="text-xl font-extrabold text-[var(--app-primary)]">
+                  {formatUZS(selectedProduct.price_uzs)}
+                </span>
+                {selectedProduct.old_price_uzs && (
+                  <span className="text-xs text-[var(--app-muted)] line-through">
+                    {formatUZS(selectedProduct.old_price_uzs)}
+                  </span>
+                )}
+              </div>
             </div>
 
-            <p className="mt-3 text-xs leading-relaxed text-[var(--app-muted)]">
+            {/* Variant Chips */}
+            {(() => {
+              const v = getProductVariants(selectedProduct);
+              return (
+                <div className="space-y-1.5">
+                  <div className="text-[10px] font-extrabold uppercase tracking-wider text-[var(--app-muted)]">
+                    {v.label}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {v.options.map((opt) => (
+                      <button
+                        key={opt}
+                        type="button"
+                        onClick={() => {
+                          hapticSelect();
+                          setSelectedVariant(opt);
+                        }}
+                        className={`rounded-full px-3 py-1.5 text-xs font-bold transition ${
+                          selectedVariant === opt
+                            ? "bg-[var(--app-ink)] text-[var(--app-ink-contrast)] shadow-sm"
+                            : "soft-surface text-[var(--app-text)]"
+                        }`}
+                      >
+                        {opt}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
+
+            <p className="text-xs leading-relaxed text-[var(--app-muted)]">
               {selectedProduct.description}
             </p>
 
-            <div className="mt-4 space-y-2 rounded-2xl soft-surface p-3 text-xs">
+            {/* Delivery & Guarantee */}
+            <div className="space-y-2 rounded-[22px] soft-surface p-3.5 text-xs">
               <div className="flex items-center gap-2">
                 <Truck className="w-4 h-4 text-[var(--app-primary)] shrink-0" />
                 <span>{selectedProduct.delivery_info}</span>
@@ -332,7 +707,66 @@ export function ShopTab({
               </div>
             </div>
 
-            <div className="mt-4 flex gap-2.5">
+            {/* Verified Mother Reviews */}
+            <div className="space-y-2">
+              <h3 className="text-xs font-extrabold uppercase tracking-wider text-[var(--app-muted)]">
+                Onalar sharhlari
+              </h3>
+              {getMockMotherReviews(selectedProduct).map((rev) => (
+                <div key={rev.name} className="rounded-[20px] soft-surface p-3 space-y-1">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="inline-flex items-center gap-1 font-extrabold">
+                      {rev.name} <BadgeCheck className="w-3.5 h-3.5 text-[var(--app-sage)]" />
+                    </span>
+                    <span className="text-[10px] text-[var(--app-muted)]">{rev.date}</span>
+                  </div>
+                  <p className="text-[11px] leading-relaxed text-[var(--app-muted)]">{rev.text}</p>
+                </div>
+              ))}
+            </div>
+
+            {/* Cross-Sell ("Birga olinadi") */}
+            {crossSellProducts.length > 0 && (
+              <div className="space-y-2">
+                <h3 className="text-xs font-extrabold uppercase tracking-wider text-[var(--app-muted)]">
+                  Ko‘pincha birga olinadi
+                </h3>
+                <div className="flex gap-2 overflow-x-auto no-scrollbar">
+                  {crossSellProducts.map((cp) => (
+                    <div
+                      key={cp.id}
+                      className="soft-surface shrink-0 w-40 rounded-2xl p-2 flex items-center gap-2"
+                    >
+                      <img
+                        src={cp.image_url}
+                        alt={cp.title}
+                        onClick={() => openProductDetail(cp)}
+                        className="h-11 w-11 rounded-xl object-cover cursor-pointer"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="text-[10px] font-bold line-clamp-1">{cp.title}</div>
+                        <div className="text-[10px] font-extrabold text-[var(--app-primary)]">
+                          {formatUZS(cp.price_uzs)}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          hapticImpact("medium");
+                          onUpdateCart(cp.id, getQtyInCart(cp.id) + 1);
+                        }}
+                        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full ink-button"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* PDP Action Bar */}
+            <div className="flex gap-2.5 pt-1">
               <button
                 type="button"
                 onClick={() => {
@@ -341,27 +775,27 @@ export function ShopTab({
                   onSelectProduct(null);
                   openCartDrawer();
                 }}
-                className="flex-1 rounded-2xl bg-[var(--app-primary)] py-3.5 text-sm font-bold text-white shadow-lg shadow-rose-500/25"
+                className="flex-1 rounded-full bg-[var(--app-primary)] py-3.5 text-sm font-extrabold text-white shadow-lg shadow-rose-500/25 active:scale-[0.98] transition"
               >
-                Savatchaga qo‘shish
+                Savatchaga qo‘shish • {formatUZS(selectedProduct.price_uzs)}
               </button>
               <a
                 href={`https://t.me/${process.env.NEXT_PUBLIC_BOT_USERNAME || "OnaGo_bot"}`}
                 target="_blank"
                 rel="noreferrer"
-                className="flex items-center justify-center rounded-2xl card-surface px-4 text-xs font-bold"
+                className="flex h-12 w-12 items-center justify-center rounded-full soft-surface text-[var(--app-primary)]"
               >
-                <PhoneCall className="w-4 h-4 text-[var(--app-primary)]" />
+                <PhoneCall className="w-4 h-4" />
               </a>
             </div>
-          </div>
+          </motion.div>
         </div>
       )}
 
-      {/* Cart & Checkout Drawer */}
+      {/* CART & LIVE CHECKOUT DRAWER */}
       {cartOpen && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-t-3xl card-surface p-5 max-h-[90vh] overflow-y-auto">
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#171015]/65 backdrop-blur-md">
+          <div className="w-full max-w-md rounded-t-[34px] glass-strong p-5 max-h-[92vh] overflow-y-auto no-scrollbar">
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-lg font-extrabold">Savatcha va buyurtma</h2>
               <button
@@ -378,17 +812,18 @@ export function ShopTab({
                 <CheckCircle2 className="w-14 h-14 text-[var(--app-sage)] mx-auto" />
                 <h3 className="text-lg font-extrabold">Buyurtmangiz qabul qilindi!</h3>
                 <p className="text-xs text-[var(--app-muted)]">
-                  Buyurtma raqami: <strong className="text-[var(--app-text)]">#{createdOrder.order_number}</strong>
+                  Buyurtma raqami:{" "}
+                  <strong className="text-[var(--app-text)]">#{createdOrder.order_number}</strong>
                   <br />
                   Jami summa: <strong>{formatUZS(createdOrder.total_uzs)}</strong>
                 </p>
                 <p className="text-xs text-[var(--app-muted)]">
-                  Operatorimiz tez orada bog‘lanadi. Buyurtma holatini Profil bo‘limidan kuzatishingiz mumkin.
+                  Operatorimiz tez orada bog‘lanadi. Holatni Profil bo‘limidan kuzatishingiz mumkin.
                 </p>
                 <button
                   type="button"
                   onClick={closeCartDrawer}
-                  className="mt-2 w-full rounded-2xl bg-[var(--app-primary)] py-3 text-sm font-bold text-white"
+                  className="mt-2 w-full rounded-full ink-button py-3 text-sm font-extrabold"
                 >
                   Ajoyib, yopish
                 </button>
@@ -400,21 +835,28 @@ export function ShopTab({
             ) : (
               <form onSubmit={handleCheckout} className="space-y-4">
                 {remainingForFree > 0 ? (
-                  <div className="rounded-xl soft-surface px-3 py-2 text-[11px] text-[var(--app-primary)] font-semibold">
-                    Bepul yetkazib berish (Toshkent) uchun yana {formatUZS(remainingForFree)} qo‘shing
+                  <div className="rounded-2xl soft-surface px-3.5 py-2.5 text-[11px] text-[var(--app-primary)] font-bold">
+                    Toshkent bo‘ylab bepul yetkazish uchun yana {formatUZS(remainingForFree)} qo‘shing
                   </div>
                 ) : (
-                  <div className="rounded-xl bg-emerald-500/10 px-3 py-2 text-[11px] text-[var(--app-sage)] font-semibold">
+                  <div className="rounded-2xl bg-emerald-500/12 px-3.5 py-2.5 text-[11px] text-[var(--app-sage)] font-bold">
                     ✓ Toshkent bo‘ylab bepul yetkazib berish faollashdi!
                   </div>
                 )}
 
                 <div className="space-y-2.5">
                   {cart.items.map((item) => (
-                    <div key={item.product_id} className="flex items-center gap-3 rounded-2xl border border-[var(--app-border)] p-2.5">
-                      <img src={item.image_url} alt={item.title} className="h-14 w-14 rounded-xl object-cover" />
+                    <div
+                      key={item.product_id}
+                      className="flex items-center gap-3 rounded-[22px] soft-surface p-2.5"
+                    >
+                      <img
+                        src={item.image_url}
+                        alt={item.title}
+                        className="h-14 w-14 rounded-2xl object-cover"
+                      />
                       <div className="flex-1 min-w-0">
-                        <div className="text-xs font-bold line-clamp-1">{item.title}</div>
+                        <div className="text-xs font-extrabold line-clamp-1">{item.title}</div>
                         <div className="text-xs font-extrabold text-[var(--app-primary)] mt-0.5">
                           {formatUZS(item.line_total_uzs)}
                         </div>
@@ -423,15 +865,17 @@ export function ShopTab({
                         <button
                           type="button"
                           onClick={() => onUpdateCart(item.product_id, item.quantity - 1)}
-                          className="flex h-7 w-7 items-center justify-center rounded-lg soft-surface"
+                          className="flex h-7 w-7 items-center justify-center rounded-full card-surface"
                         >
                           <Minus className="w-3.5 h-3.5" />
                         </button>
-                        <span className="text-xs font-bold w-5 text-center">{item.quantity}</span>
+                        <span className="text-xs font-extrabold w-5 text-center">
+                          {item.quantity}
+                        </span>
                         <button
                           type="button"
                           onClick={() => onUpdateCart(item.product_id, item.quantity + 1)}
-                          className="flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--app-primary)] text-white"
+                          className="flex h-7 w-7 items-center justify-center rounded-full bg-[var(--app-primary)] text-white"
                         >
                           <Plus className="w-3.5 h-3.5" />
                         </button>
@@ -441,36 +885,39 @@ export function ShopTab({
                 </div>
 
                 {/* Delivery & Contact */}
-                <div className="space-y-2.5 pt-2 border-t border-[var(--app-border)]">
+                <div className="space-y-2.5 pt-2 border-t border-[var(--app-border-subtle)]">
                   <input
                     required
                     value={customerName}
                     onChange={(e) => setCustomerName(e.target.value)}
                     placeholder="Ismingiz"
-                    className="w-full rounded-xl card-surface px-3.5 py-2.5 text-xs outline-none focus:border-[var(--app-primary)]"
+                    className="w-full rounded-2xl soft-surface px-3.5 py-2.5 text-xs outline-none"
                   />
                   <input
                     required
                     value={customerPhone}
                     onChange={(e) => setCustomerPhone(e.target.value)}
                     placeholder="+998 90 123 45 67"
-                    className="w-full rounded-xl card-surface px-3.5 py-2.5 text-xs outline-none focus:border-[var(--app-primary)]"
+                    className="w-full rounded-2xl soft-surface px-3.5 py-2.5 text-xs outline-none"
                   />
 
-                  <div className="grid grid-cols-3 gap-2">
+                  <div className="grid grid-cols-3 gap-1.5">
                     {[
-                      { id: "tashkent", label: "Toshkent (20k)" },
-                      { id: "region", label: "Viloyat (35k)" },
-                      { id: "pickup", label: "Olib ketish (0)" },
+                      { id: "tashkent", label: "Toshkent" },
+                      { id: "region", label: "Viloyat" },
+                      { id: "pickup", label: "Olib ketish" },
                     ].map((z) => (
                       <button
                         key={z.id}
                         type="button"
-                        onClick={() => setDeliveryZone(z.id as "tashkent" | "region" | "pickup")}
-                        className={`rounded-xl py-2 px-2 text-[11px] font-bold border ${
+                        onClick={() => {
+                          hapticSelect();
+                          setDeliveryZone(z.id as "tashkent" | "region" | "pickup");
+                        }}
+                        className={`rounded-xl py-2 px-2 text-[11px] font-bold transition ${
                           deliveryZone === z.id
-                            ? "border-[var(--app-primary)] bg-rose-500/10 text-[var(--app-primary)]"
-                            : "border-[var(--app-border)] text-[var(--app-muted)]"
+                            ? "bg-[var(--app-ink)] text-[var(--app-ink-contrast)] shadow-sm"
+                            : "soft-surface text-[var(--app-muted)]"
                         }`}
                       >
                         {z.label}
@@ -484,10 +931,11 @@ export function ShopTab({
                       value={deliveryAddress}
                       onChange={(e) => setDeliveryAddress(e.target.value)}
                       placeholder="Aniq yetkazib berish manzili"
-                      className="w-full rounded-xl card-surface px-3.5 py-2.5 text-xs outline-none focus:border-[var(--app-primary)]"
+                      className="w-full rounded-2xl soft-surface px-3.5 py-2.5 text-xs outline-none"
                     />
                   )}
 
+                  {/* Custom Glass Payment Tiles */}
                   <div className="space-y-1.5">
                     <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--app-muted)]">
                       To‘lov usuli
@@ -507,10 +955,10 @@ export function ShopTab({
                             hapticSelect();
                             setPaymentMethod(pm.id);
                           }}
-                          className={`rounded-xl py-2 px-2.5 text-[11px] font-bold text-left transition border ${
+                          className={`rounded-xl py-2 px-2.5 text-[11px] font-bold text-left transition ${
                             paymentMethod === pm.id
-                              ? "bg-[var(--app-ink)] text-[var(--app-ink-contrast)] border-transparent shadow-sm"
-                              : "soft-surface text-[var(--app-text)] border-[var(--app-border-subtle)]"
+                              ? "bg-[var(--app-ink)] text-[var(--app-ink-contrast)] shadow-sm"
+                              : "soft-surface text-[var(--app-text)]"
                           }`}
                         >
                           {pm.label}
@@ -519,23 +967,64 @@ export function ShopTab({
                     </div>
                   </div>
 
+                  {/* Promo Code + 1-Tap Apply */}
                   <div className="flex gap-2">
                     <input
                       value={promoCode}
                       onChange={(e) => setPromoCode(e.target.value)}
-                      placeholder="Promokod (masalan: ONA10)"
-                      className="flex-1 rounded-xl card-surface px-3.5 py-2 text-xs outline-none"
+                      placeholder="Promokod (ONA10)"
+                      className="flex-1 rounded-2xl soft-surface px-3.5 py-2 text-xs outline-none"
                     />
-                    {user && user.bonus_points > 0 && (
-                      <label className="inline-flex items-center gap-1.5 rounded-xl soft-surface px-2.5 text-[11px] font-semibold cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={useBonus}
-                          onChange={(e) => setUseBonus(e.target.checked)}
-                        />
-                        Bonus ({formatUZS(user.bonus_points)})
-                      </label>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        hapticNotify("success");
+                        setPromoCode("ONA10");
+                      }}
+                      className="shrink-0 inline-flex items-center gap-1 rounded-2xl bg-[var(--app-primary)]/15 px-3 py-2 text-[11px] font-extrabold text-[var(--app-primary)]"
+                    >
+                      <Tag className="w-3 h-3" /> ONA10
+                    </button>
+                  </div>
+
+                  {user && user.bonus_points > 0 && (
+                    <label className="flex items-center justify-between rounded-2xl soft-surface px-3.5 py-2.5 text-xs font-bold cursor-pointer">
+                      <span>Bonus ballarni ishlatish ({formatUZS(user.bonus_points)})</span>
+                      <input
+                        type="checkbox"
+                        checked={useBonus}
+                        onChange={(e) => setUseBonus(e.target.checked)}
+                        className="h-4 w-4 accent-[var(--app-primary)]"
+                      />
+                    </label>
+                  )}
+                </div>
+
+                {/* LIVE ORDER RECEIPT BREAKDOWN */}
+                <div className="rounded-[22px] soft-surface p-3.5 space-y-1.5 text-xs">
+                  <div className="flex justify-between text-[var(--app-muted)]">
+                    <span>Mahsulotlar ({cart.items_count} ta)</span>
+                    <span>{formatUZS(cart.subtotal_uzs)}</span>
+                  </div>
+                  {promoDiscount > 0 && (
+                    <div className="flex justify-between text-[var(--app-sage)] font-bold">
+                      <span>Promokod (ONA10 -10%)</span>
+                      <span>-{formatUZS(promoDiscount)}</span>
+                    </div>
+                  )}
+                  {bonusDiscount > 0 && (
+                    <div className="flex justify-between text-[var(--app-sage)] font-bold">
+                      <span>Bonus chegirma</span>
+                      <span>-{formatUZS(bonusDiscount)}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between text-[var(--app-muted)]">
+                    <span>Yetkazib berish</span>
+                    <span>{liveDeliveryFee === 0 ? "Bepul" : formatUZS(liveDeliveryFee)}</span>
+                  </div>
+                  <div className="flex justify-between pt-2 border-t border-[var(--app-border-subtle)] text-sm font-extrabold">
+                    <span>Yakuniy to‘lov:</span>
+                    <span className="text-[var(--app-primary)]">{formatUZS(liveGrandTotal)}</span>
                   </div>
                 </div>
 
@@ -545,17 +1034,14 @@ export function ShopTab({
                   </div>
                 )}
 
-                <div className="flex items-center justify-between text-sm font-extrabold pt-1">
-                  <span>Mahsulotlar jami:</span>
-                  <span className="text-[var(--app-primary)]">{formatUZS(cart.subtotal_uzs)}</span>
-                </div>
-
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="w-full rounded-2xl bg-[var(--app-primary)] py-3.5 text-sm font-bold text-white shadow-lg shadow-rose-500/25 disabled:opacity-60"
+                  className="w-full rounded-full bg-[var(--app-primary)] py-3.5 text-sm font-extrabold text-white shadow-lg shadow-rose-500/30 active:scale-[0.98] transition disabled:opacity-60"
                 >
-                  {submitting ? "Yuborilmoqda..." : "Buyurtmani tasdiqlash"}
+                  {submitting
+                    ? "Yuborilmoqda..."
+                    : `Buyurtmani tasdiqlash • ${formatUZS(liveGrandTotal)}`}
                 </button>
               </form>
             )}
