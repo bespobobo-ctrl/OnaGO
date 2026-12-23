@@ -11,6 +11,7 @@ from ..schemas import (
     NotificationSettingsUpdate,
     OnboardingUpdate,
     PhoneVerifyIn,
+    ProfileUpdateIn,
     UserOut,
 )
 from ..security import get_current_user, hash_password, verify_password
@@ -116,6 +117,59 @@ def update_onboarding(
     db: Session = Depends(get_db),
 ):
     user.segment = payload.segment
+    db.commit()
+    db.refresh(user)
+    return user
+
+
+@router.put("/profile/me", response_model=UserOut)
+def update_my_profile(
+    payload: ProfileUpdateIn,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if payload.first_name is not None:
+        clean_first = payload.first_name.strip()
+        if len(clean_first) < 2:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Ism kamida 2 ta harfdan iborat bo'lishi kerak.",
+            )
+        user.first_name = clean_first
+
+    if payload.last_name is not None:
+        user.last_name = payload.last_name.strip() or None
+
+    if payload.username is not None:
+        raw_nick = payload.username.strip().lstrip("@").lower()
+        if raw_nick:
+            if not re.fullmatch(r"[a-z0-9_]{3,32}", raw_nick):
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Nick faqat lotin harflari, raqamlar va '_' (3-32 belgi) bo'lishi kerak.",
+                )
+            taken = db.query(User).filter(User.username == raw_nick, User.id != user.id).first()
+            if taken:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="Bu nick allaqachon band. Boshqa nick tanlang.",
+                )
+            user.username = raw_nick
+        else:
+            user.username = None
+
+    if payload.photo_url is not None:
+        cleaned_photo = payload.photo_url.strip()
+        if cleaned_photo == "":
+            user.photo_url = None
+        elif cleaned_photo.startswith(("https://", "http://", "data:image/", "/")):
+            user.photo_url = cleaned_photo
+        else:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Rasm formati noto'g'ri.",
+            )
+
     db.commit()
     db.refresh(user)
     return user

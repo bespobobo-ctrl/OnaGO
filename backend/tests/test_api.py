@@ -110,3 +110,17 @@ def test_password_auth_and_phone_verification():
         assert ver.status_code == 200
         assert ver.json()["is_phone_verified"] is True
         assert ver.json()["phone_number"] == "+998901112233"
+
+        prof = client.put(
+            "/api/profile/me",
+            json={
+                "first_name": "Gulnora",
+                "last_name": "Azimova",
+                "username": "@gulnora_ona",
+                "photo_url": "https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=200",
+            },
+        )
+        assert prof.status_code == 200
+        assert prof.json()["first_name"] == "Gulnora"
+        assert prof.json()["username"] == "gulnora_ona"
+        assert prof.json()["photo_url"].startswith("https://")

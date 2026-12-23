@@ -386,6 +386,7 @@ const DEV_CALENDAR = [
 
 interface LocalState {
   user: UserProfile;
+  profileCustomized?: boolean;
   products: Product[];
   cart: Record<number, number>;
   orders: Order[];
@@ -406,10 +407,12 @@ function loadState(): LocalState {
         const parsed = JSON.parse(raw) as LocalState;
         if (tgUser) {
           parsed.user.telegram_id = tgUser.id;
-          parsed.user.first_name = tgUser.first_name || parsed.user.first_name;
-          parsed.user.last_name = tgUser.last_name ?? parsed.user.last_name;
-          parsed.user.username = tgUser.username ?? parsed.user.username;
-          parsed.user.photo_url = tgUser.photo_url ?? parsed.user.photo_url;
+          if (!parsed.profileCustomized) {
+            parsed.user.first_name = tgUser.first_name || parsed.user.first_name;
+            parsed.user.last_name = tgUser.last_name ?? parsed.user.last_name;
+            parsed.user.username = tgUser.username ?? parsed.user.username;
+            parsed.user.photo_url = tgUser.photo_url ?? parsed.user.photo_url;
+          }
         }
         // Merge any newly added catalog products into existing cached state
         const existingIds = new Set(parsed.products.map((p) => p.id));
@@ -555,6 +558,32 @@ export async function handleStandaloneRequest<T>(path: string, options: RequestI
 
   if (path === "/api/profile/onboarding" && method === "POST") {
     state.user.segment = body.segment;
+    saveState(state);
+    return state.user as T;
+  }
+
+  if (path === "/api/profile/me" && method === "PUT") {
+    if (typeof body.first_name === "string") {
+      const cleanFirst = body.first_name.trim();
+      if (cleanFirst.length < 2) {
+        throw new Error("Ism kamida 2 ta harfdan iborat bo‘lishi kerak.");
+      }
+      state.user.first_name = cleanFirst;
+    }
+    if (typeof body.last_name === "string") {
+      state.user.last_name = body.last_name.trim() || null;
+    }
+    if (typeof body.username === "string") {
+      const cleanNick = body.username.trim().replace(/^@+/, "").toLowerCase();
+      if (cleanNick && !/^[a-z0-9_]{3,32}$/.test(cleanNick)) {
+        throw new Error("Nick faqat lotin harflari, raqamlar va '_' (3–32 belgi) bo‘lishi kerak.");
+      }
+      state.user.username = cleanNick || null;
+    }
+    if (typeof body.photo_url === "string") {
+      state.user.photo_url = body.photo_url.trim() || null;
+    }
+    state.profileCustomized = true;
     saveState(state);
     return state.user as T;
   }

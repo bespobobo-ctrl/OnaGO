@@ -22,6 +22,8 @@ import {
   Phone,
   LogOut,
   Send,
+  Camera,
+  Pencil,
 } from "lucide-react";
 import { BudgetSummary, Order, SegmentOption, UserProfile } from "@/lib/types";
 import { apiRequest, formatUZS } from "@/lib/api";
@@ -35,6 +37,7 @@ import {
 } from "@/lib/telegram";
 import { getVipTier, loadSnowflakeWallet, SnowflakeWallet } from "@/lib/snowflakeStore";
 import { SnowflakeShopModal } from "./SnowflakeShopModal";
+import { ProfileEditModal } from "./ProfileEditModal";
 
 interface Props {
   user: UserProfile | null;
@@ -117,6 +120,7 @@ export function ProfileTab({
 
   const [wallet, setWallet] = useState<SnowflakeWallet>(() => loadSnowflakeWallet());
   const [snowOpen, setSnowOpen] = useState(false);
+  const [editProfileOpen, setEditProfileOpen] = useState(false);
   const [psychLabel, setPsychLabel] = useState<string | null>(null);
 
   useEffect(() => {
@@ -258,17 +262,30 @@ export function ProfileTab({
         <div className="pointer-events-none absolute -right-10 -top-10 h-36 w-36 rounded-full bg-white/20 blur-2xl" />
 
         <div className="relative flex items-center gap-3.5">
-          {user.photo_url ? (
-            <img
-              src={user.photo_url}
-              alt={displayName}
-              className="h-14 w-14 shrink-0 rounded-full object-cover ring-2 ring-white/80 shadow-md"
-            />
-          ) : (
-            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-white/22 text-xl font-extrabold text-white ring-2 ring-white/60 backdrop-blur-md">
-              {displayName.charAt(0).toUpperCase()}
-            </div>
-          )}
+          <button
+            type="button"
+            onClick={() => {
+              hapticSelect();
+              setEditProfileOpen(true);
+            }}
+            aria-label="Profil rasmini o‘zgartirish"
+            className="relative shrink-0 active:scale-95 transition"
+          >
+            {user.photo_url ? (
+              <img
+                src={user.photo_url}
+                alt={displayName}
+                className="h-14 w-14 rounded-full object-cover ring-2 ring-white/80 shadow-md"
+              />
+            ) : (
+              <div className="flex h-14 w-14 items-center justify-center rounded-full bg-white/22 text-xl font-extrabold text-white ring-2 ring-white/60 backdrop-blur-md">
+                {displayName.charAt(0).toUpperCase()}
+              </div>
+            )}
+            <span className="absolute -bottom-0.5 -right-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-white text-[var(--app-primary)] shadow">
+              <Camera className="w-3 h-3" />
+            </span>
+          </button>
 
           <div className="flex-1 min-w-0">
             <div className="inline-flex items-center gap-1 rounded-full bg-white/20 px-2.5 py-0.5 text-[10px] font-extrabold backdrop-blur-md">
@@ -278,6 +295,7 @@ export function ProfileTab({
             </div>
             <h1 className="mt-1 text-lg font-extrabold tracking-tight truncate">{displayName}</h1>
             <div className="text-[11px] text-white/85 truncate">
+              {user.username ? `@${user.username} • ` : ""}
               {currentSeg ? `${currentSeg.emoji} ${currentSeg.label}` : "Onalik bosqichi tanlanmagan"}
             </div>
             {user.is_phone_verified && user.phone_number ? (
@@ -302,12 +320,12 @@ export function ProfileTab({
             type="button"
             onClick={() => {
               hapticSelect();
-              onChangeSegment();
+              setEditProfileOpen(true);
             }}
-            aria-label="Psixologik profilni yangilash"
+            aria-label="Profilni tahrirlash"
             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/20 text-white backdrop-blur-md active:scale-90 transition"
           >
-            <SlidersHorizontal className="w-4 h-4" />
+            <Pencil className="w-4 h-4" />
           </button>
         </div>
 
@@ -825,6 +843,29 @@ export function ProfileTab({
             })}
           </div>
 
+          {/* Edit Profile Shortcut */}
+          <button
+            type="button"
+            onClick={() => {
+              hapticSelect();
+              setEditProfileOpen(true);
+            }}
+            className="w-full card-surface flex items-center justify-between rounded-[24px] p-4 text-left active:scale-[0.98] transition"
+          >
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 items-center justify-center rounded-2xl soft-surface text-[var(--app-primary)]">
+                <Pencil className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="text-xs font-extrabold">Profilni tahrirlash</div>
+                <div className="text-[11px] text-[var(--app-muted)]">
+                  Rasm, ism va @{user.username || "nick"} ni yangilash
+                </div>
+              </div>
+            </div>
+            <Camera className="w-4 h-4 text-[var(--app-muted)]" />
+          </button>
+
           {/* Retake 7-Step Psychological Journey */}
           <button
             type="button"
@@ -891,6 +932,14 @@ export function ProfileTab({
           wallet={wallet}
           onWalletChange={setWallet}
           onClose={() => setSnowOpen(false)}
+        />
+      )}
+
+      {editProfileOpen && (
+        <ProfileEditModal
+          user={user}
+          onSaved={(updated) => onUserUpdated(updated)}
+          onClose={() => setEditProfileOpen(false)}
         />
       )}
     </motion.div>

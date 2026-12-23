@@ -41,6 +41,13 @@ class PhoneVerifyIn(BaseModel):
     source: str = Field(default="telegram_contact", max_length=32)
 
 
+class ProfileUpdateIn(BaseModel):
+    first_name: str | None = Field(default=None, min_length=2, max_length=64)
+    last_name: str | None = Field(default=None, max_length=64)
+    username: str | None = Field(default=None, max_length=32)
+    photo_url: str | None = Field(default=None, max_length=450000)
+
+
 class OnboardingUpdate(BaseModel):
     segment: str = Field(..., min_length=2, max_length=64)
 
