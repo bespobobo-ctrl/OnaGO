@@ -13,9 +13,12 @@ import {
   Sparkles,
   CheckCircle2,
   ArrowRight,
+  Snowflake,
+  Gift,
 } from "lucide-react";
 import { apiRequest } from "@/lib/api";
 import { AuthSession, saveAuthSession } from "@/lib/authStore";
+import { fireWinterCelebration } from "@/lib/festiveFx";
 import {
   getTelegramWebApp,
   hapticImpact,
@@ -29,6 +32,18 @@ import { UserProfile } from "@/lib/types";
 interface Props {
   onAuthenticated: (user: UserProfile, session: AuthSession) => void;
 }
+
+const GARLAND_BULBS = [
+  { left: "6%", top: "10px", color: "#fde68a", delay: "0s" },
+  { left: "16%", top: "17px", color: "#f9a8d4", delay: "0.4s" },
+  { left: "26%", top: "21px", color: "#ffffff", delay: "0.8s" },
+  { left: "38%", top: "23px", color: "#fde68a", delay: "1.2s" },
+  { left: "50%", top: "24px", color: "#f9a8d4", delay: "0.2s" },
+  { left: "62%", top: "23px", color: "#ffffff", delay: "0.6s" },
+  { left: "74%", top: "21px", color: "#fde68a", delay: "1.0s" },
+  { left: "84%", top: "17px", color: "#f9a8d4", delay: "1.4s" },
+  { left: "94%", top: "10px", color: "#ffffff", delay: "0.3s" },
+];
 
 export function AuthGate({ onAuthenticated }: Props) {
   const [mode, setMode] = useState<"login" | "register">("login");
@@ -75,6 +90,7 @@ export function AuthGate({ onAuthenticated }: Props) {
       };
       saveAuthSession(session);
       hapticNotify("success");
+      fireWinterCelebration();
       onAuthenticated(updatedUser, session);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Raqamni tasdiqlashda xatolik yuz berdi.");
@@ -98,7 +114,6 @@ export function AuthGate({ onAuthenticated }: Props) {
           await completeTelegramPhoneAuth(result.phoneNumber);
           return;
         }
-        // Telegram sent contact to bot, but older client omitted responseUnsafe.contact
         setTgPhoneStep(true);
         setTgHint(
           "Telegram raqamingiz botga yuborildi! Profilda ko‘rinishi uchun raqamingizni bir marta tasdiqlang:"
@@ -108,19 +123,20 @@ export function AuthGate({ onAuthenticated }: Props) {
       }
 
       if (result.status === "cancelled") {
-        setError("Telegram raqamini ulashish bekor qilindi. Qayta urinishingiz yoki login bilan kirishingiz mumkin.");
+        setError(
+          "Telegram raqamini ulashish bekor qilindi. Qayta urinishingiz yoki login bilan kirishingiz mumkin."
+        );
         hapticNotify("warning");
         setTgLoading(false);
         return;
       }
 
-      // Opened outside Telegram (e.g., web browser preview)
       const tg = getTelegramWebApp();
       setTgPhoneStep(true);
       setTgHint(
         tg?.initData
           ? "Telegram klientingiz eskiroq versiyada. Raqamingizni qo‘lda kiriting:"
-          : "Brauzer rejimida ochilgan. Telegram ichida bu tugma 1 bosishda avtomatik raqamni tasdiqlaydi — hozircha raqamingizni kiriting:"
+          : "Telegram ichida bu tugma 1 bosishda avtomatik ishlaydi. Brauzerda raqamingizni kiriting:"
       );
       setTgLoading(false);
     } catch {
@@ -183,6 +199,7 @@ export function AuthGate({ onAuthenticated }: Props) {
       };
       saveAuthSession(session);
       hapticNotify("success");
+      fireWinterCelebration();
       onAuthenticated(authedUser, session);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Kirishda xatolik yuz berdi.");
@@ -193,54 +210,131 @@ export function AuthGate({ onAuthenticated }: Props) {
   };
 
   return (
-    <div className="min-h-screen flex flex-col justify-center px-4 py-8 relative z-10">
-      <motion.div
-        initial={{ opacity: 0, y: 14, scale: 0.98 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        transition={{ duration: 0.35, ease: "easeOut" }}
-        className="space-y-4"
-      >
-        {/* TOP BRAND HERO */}
-        <div className="relative overflow-hidden rounded-[30px] blossom-hero specular-rim p-6 text-white text-center space-y-2.5">
-          <div className="pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full bg-white/20 blur-2xl" />
-          <div className="pointer-events-none absolute -left-8 -bottom-10 h-28 w-28 rounded-full bg-white/15 blur-2xl" />
+    <div className="min-h-screen flex flex-col justify-between px-4 pt-2 pb-7 relative z-10 overflow-hidden">
+      {/* TOP DELICATE NEW YEAR FAIRY LIGHTS GARLAND */}
+      <div className="pointer-events-none relative h-8 w-full">
+        <svg
+          viewBox="0 0 400 32"
+          preserveAspectRatio="none"
+          className="w-full h-8 opacity-45"
+          aria-hidden="true"
+        >
+          <path
+            d="M 0 6 Q 200 34 400 6"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.2"
+            className="text-[var(--app-primary)]"
+          />
+        </svg>
+        {GARLAND_BULBS.map((b, idx) => (
+          <span
+            key={idx}
+            className="ny-garland-bulb absolute -translate-x-1/2"
+            style={{
+              left: b.left,
+              top: b.top,
+              backgroundColor: b.color,
+              boxShadow: `0 0 10px ${b.color}, 0 0 18px ${b.color}`,
+              animationDelay: b.delay,
+            }}
+          />
+        ))}
+      </div>
 
-          <div className="relative mx-auto flex h-14 w-14 items-center justify-center rounded-[20px] bg-white/22 backdrop-blur-md shadow-lg ring-1 ring-white/50">
-            <Sparkles className="w-7 h-7 text-white" />
+      {/* CENTER CONTENT */}
+      <motion.div
+        initial={{ opacity: 0, y: 16 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+        className="my-auto space-y-5"
+      >
+        {/* LUXURY EDITORIAL BRAND HEADER (NO HEAVY BOX) */}
+        <div className="relative text-center space-y-3 pt-1">
+          {/* Ambient Winter Aurora Glow */}
+          <div className="pointer-events-none absolute left-1/2 top-4 -translate-x-1/2 h-32 w-56 rounded-full bg-[var(--app-primary)]/25 blur-3xl" />
+
+          {/* Festive Shimmer Pill */}
+          <div className="relative inline-flex items-center gap-1.5 rounded-full newyear-pill px-3.5 py-1 text-[10px] font-extrabold tracking-wider text-white shadow-md">
+            <Snowflake className="w-3 h-3" />
+            <span>QISHKI YANGI YIL • 2027</span>
+            <Sparkles className="w-3 h-3 text-amber-100" />
           </div>
-          <div className="relative">
-            <h1 className="text-2xl font-extrabold tracking-tight">OnaGo</h1>
-            <p className="mt-0.5 text-xs text-white/90">
-              Onalar uchun yagona aqlli ekotizim • Do‘kon • AI • Haftanoma
+
+          {/* Bespoke Feminine Blossom-Snowflake Emblem */}
+          <motion.div
+            initial={{ scale: 0.9, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            transition={{ delay: 0.08, type: "spring", stiffness: 260, damping: 20 }}
+            className="relative mx-auto flex h-16 w-16 items-center justify-center rounded-[24px] blossom-hero specular-rim"
+          >
+            <svg
+              viewBox="0 0 48 48"
+              className="w-9 h-9 text-white drop-shadow"
+              fill="none"
+              aria-hidden="true"
+            >
+              <path
+                d="M24 6C26.5 14 34 21.5 42 24C34 26.5 26.5 34 24 42C21.5 34 14 26.5 6 24C14 21.5 21.5 14 24 6Z"
+                fill="currentColor"
+                fillOpacity="0.92"
+              />
+              <circle cx="24" cy="24" r="4" fill="#fde68a" />
+              <circle cx="12" cy="12" r="2" fill="#ffffff" fillOpacity="0.85" />
+              <circle cx="36" cy="12" r="1.6" fill="#fde68a" fillOpacity="0.9" />
+              <circle cx="36" cy="36" r="2" fill="#ffffff" fillOpacity="0.8" />
+            </svg>
+          </motion.div>
+
+          <div className="relative space-y-1">
+            <h1 className="text-[28px] leading-none font-extrabold tracking-tight">OnaGo</h1>
+            <p className="text-xs text-[var(--app-muted)] max-w-[270px] mx-auto leading-relaxed">
+              Onalar uchun qishki sehr, aqlli yordamchi va sevimli do‘kon
             </p>
+          </div>
+
+          {/* Subtle Festive Welcome Perks */}
+          <div className="relative flex items-center justify-center gap-1.5 flex-wrap">
+            <span className="inline-flex items-center gap-1 rounded-full soft-surface px-2.5 py-1 text-[10px] font-bold text-[var(--app-muted)]">
+              <Gift className="w-3 h-3 text-[var(--app-primary)]" /> +35 ❄️ sovg‘a
+            </span>
+            <span className="inline-flex items-center gap-1 rounded-full soft-surface px-2.5 py-1 text-[10px] font-bold text-[var(--app-muted)]">
+              <Sparkles className="w-3 h-3 text-amber-400" /> OnaAI 24/7
+            </span>
+            <span className="inline-flex items-center gap-1 rounded-full soft-surface px-2.5 py-1 text-[10px] font-bold text-[var(--app-muted)]">
+              <ShieldCheck className="w-3 h-3 text-[var(--app-sage)]" /> Xavfsiz
+            </span>
           </div>
         </div>
 
-        {/* MAIN AUTH CARD */}
-        <div className="card-surface rounded-[30px] p-5 space-y-4">
-          {/* 1-TAP TELEGRAM REGISTRATION & PHONE VERIFICATION */}
+        {/* UNIFIED FROSTED LIQUID GLASS AUTH CARD */}
+        <div className="auth-glass-shell winter-card-frost rounded-[32px] p-5 space-y-4">
+          {/* 1-TAP TELEGRAM HERO BUTTON (CLEAN ALIGNED LAYOUT + SHIMMER) */}
           <div className="space-y-2.5">
             <button
               type="button"
               disabled={tgLoading}
               onClick={handleOneTapTelegram}
-              className="w-full relative overflow-hidden rounded-[22px] bg-[#229ED9] hover:bg-[#1e90c8] text-white px-4 py-3.5 shadow-md active:scale-[0.98] transition disabled:opacity-60"
+              className="w-full relative overflow-hidden rounded-[22px] tg-cta-premium text-white px-4 py-3.5 text-left active:scale-[0.98] transition disabled:opacity-60"
             >
-              <div className="flex items-center justify-center gap-2.5">
-                <Send className="w-4 h-4 shrink-0" />
-                <span className="text-xs font-extrabold tracking-wide">
-                  {tgLoading
-                    ? "Telegram raqam tekshirilmoqda..."
-                    : "Telegram orqali kirish va tasdiqlash"}
-                </span>
-              </div>
-              <div className="mt-1 flex items-center justify-center gap-1 text-[10px] text-white/90 font-medium">
-                <ShieldCheck className="w-3 h-3" />
-                <span>1 bosishda Telegram raqamingiz bilan profil tasdiqlanadi</span>
+              <span className="shimmer-overlay" />
+              <div className="relative flex items-center gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-white/20 backdrop-blur-md">
+                  <Send className="w-4 h-4 text-white" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="text-[13px] font-extrabold leading-tight">
+                    {tgLoading ? "Telegram tekshirilmoqda..." : "Telegram orqali kirish"}
+                  </div>
+                  <div className="mt-0.5 text-[11px] text-white/85 truncate">
+                    1 bosishda raqamingiz bilan tasdiqlash
+                  </div>
+                </div>
+                <ShieldCheck className="w-5 h-5 shrink-0 text-white/90" />
               </div>
             </button>
 
-            {/* Fallback / Manual Phone Confirmation when outside Telegram or older client */}
+            {/* Graceful Phone Step for Browser Preview / Older Clients */}
             <AnimatePresence>
               {tgPhoneStep && (
                 <motion.div
@@ -254,14 +348,14 @@ export function AuthGate({ onAuthenticated }: Props) {
                       {tgHint}
                     </div>
                     <div className="flex gap-2">
-                      <div className="relative flex-1">
+                      <div className="relative flex-1 auth-input-glass rounded-xl">
                         <Phone className="w-3.5 h-3.5 text-[var(--app-muted)] absolute left-3 top-1/2 -translate-y-1/2" />
                         <input
                           type="tel"
                           value={manualPhone}
                           onChange={(e) => setManualPhone(e.target.value)}
                           placeholder="+998 90 123 45 67"
-                          className="w-full rounded-xl card-surface pl-8 pr-3 py-2.5 text-xs font-bold outline-none"
+                          className="w-full bg-transparent pl-8 pr-3 py-2.5 text-xs font-bold outline-none"
                         />
                       </div>
                       <button
@@ -279,76 +373,91 @@ export function AuthGate({ onAuthenticated }: Props) {
             </AnimatePresence>
           </div>
 
-          {/* DIVIDER */}
-          <div className="flex items-center gap-3">
-            <div className="h-px flex-1 bg-[var(--app-border-subtle)]" />
-            <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--app-muted)]">
-              yoki login va parol bilan
+          {/* ELEGANT DIVIDER */}
+          <div className="flex items-center gap-3 px-1">
+            <div className="h-px flex-1 bg-gradient-to-r from-transparent via-[var(--app-border-subtle)] to-[var(--app-border-subtle)]" />
+            <span className="text-[10px] font-bold uppercase tracking-widest text-[var(--app-muted)]">
+              yoki login bilan
             </span>
-            <div className="h-px flex-1 bg-[var(--app-border-subtle)]" />
+            <div className="h-px flex-1 bg-gradient-to-l from-transparent via-[var(--app-border-subtle)] to-[var(--app-border-subtle)]" />
           </div>
 
-          {/* SEGMENTED SWITCH: KIRISH / RO'YXATDAN O'TISH */}
-          <div className="grid grid-cols-2 gap-1 rounded-full soft-surface p-1">
-            <button
-              type="button"
-              onClick={() => {
-                hapticSelect();
-                setMode("login");
-                setError("");
-              }}
-              className={`rounded-full py-2 text-xs font-extrabold transition ${
-                mode === "login"
-                  ? "bg-[var(--app-ink)] text-[var(--app-ink-contrast)] shadow-sm"
-                  : "text-[var(--app-muted)]"
-              }`}
-            >
-              Kirish
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                hapticSelect();
-                setMode("register");
-                setError("");
-              }}
-              className={`rounded-full py-2 text-xs font-extrabold transition ${
-                mode === "register"
-                  ? "bg-[var(--app-ink)] text-[var(--app-ink-contrast)] shadow-sm"
-                  : "text-[var(--app-muted)]"
-              }`}
-            >
-              Ro‘yxatdan o‘tish
-            </button>
+          {/* SPRING SLIDING SEGMENTED CONTROL */}
+          <div className="relative grid grid-cols-2 rounded-full soft-surface p-1">
+            {(
+              [
+                ["login", "Kirish"],
+                ["register", "Ro‘yxatdan o‘tish"],
+              ] as const
+            ).map(([key, label]) => {
+              const active = mode === key;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => {
+                    hapticSelect();
+                    setMode(key);
+                    setError("");
+                  }}
+                  className="relative z-10 rounded-full py-2 text-xs font-extrabold transition-colors"
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="auth-mode-pill"
+                      transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                      className="absolute inset-0 rounded-full bg-[var(--app-ink)] shadow-sm"
+                    />
+                  )}
+                  <span
+                    className={`relative z-10 ${
+                      active ? "text-[var(--app-ink-contrast)]" : "text-[var(--app-muted)]"
+                    }`}
+                  >
+                    {label}
+                  </span>
+                </button>
+              );
+            })}
           </div>
 
           {/* LOGIN / REGISTER FORM */}
-          <form onSubmit={handleFormSubmit} noValidate className="space-y-3">
-            {mode === "register" && (
-              <div className="relative">
-                <Sparkles className="w-4 h-4 text-[var(--app-muted)] absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  value={firstName}
-                  onChange={(e) => setFirstName(e.target.value)}
-                  placeholder="Ismingiz (masalan: Malika)"
-                  autoComplete="given-name"
-                  className="w-full rounded-2xl soft-surface pl-10 pr-3.5 py-3 text-xs font-semibold outline-none"
-                />
-              </div>
-            )}
+          <form onSubmit={handleFormSubmit} noValidate className="space-y-2.5">
+            <AnimatePresence initial={false}>
+              {mode === "register" && (
+                <motion.div
+                  key="first-name-field"
+                  initial={{ height: 0, opacity: 0 }}
+                  animate={{ height: "auto", opacity: 1 }}
+                  exit={{ height: 0, opacity: 0 }}
+                  className="overflow-hidden"
+                >
+                  <div className="relative auth-input-glass rounded-2xl">
+                    <Sparkles className="w-4 h-4 text-[var(--app-primary)] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      value={firstName}
+                      onChange={(e) => setFirstName(e.target.value)}
+                      placeholder="Ismingiz (masalan: Malika)"
+                      autoComplete="given-name"
+                      className="w-full bg-transparent pl-10 pr-3.5 py-3 text-xs font-semibold outline-none"
+                    />
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
 
-            <div className="relative">
+            <div className="relative auth-input-glass rounded-2xl">
               <UserIcon className="w-4 h-4 text-[var(--app-muted)] absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 value={login}
                 onChange={(e) => setLogin(e.target.value)}
                 placeholder="Login (masalan: malika_ona)"
                 autoComplete="username"
-                className="w-full rounded-2xl soft-surface pl-10 pr-3.5 py-3 text-xs font-semibold outline-none"
+                className="w-full bg-transparent pl-10 pr-3.5 py-3 text-xs font-semibold outline-none"
               />
             </div>
 
-            <div className="relative">
+            <div className="relative auth-input-glass rounded-2xl">
               <Lock className="w-4 h-4 text-[var(--app-muted)] absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type={showPassword ? "text" : "password"}
@@ -356,7 +465,7 @@ export function AuthGate({ onAuthenticated }: Props) {
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Parol (kamida 6 belgi)"
                 autoComplete={mode === "register" ? "new-password" : "current-password"}
-                className="w-full rounded-2xl soft-surface pl-10 pr-10 py-3 text-xs font-semibold outline-none"
+                className="w-full bg-transparent pl-10 pr-10 py-3 text-xs font-semibold outline-none"
               />
               <button
                 type="button"
@@ -368,30 +477,44 @@ export function AuthGate({ onAuthenticated }: Props) {
               </button>
             </div>
 
-            {mode === "register" && (
-              <div className="relative">
-                <CheckCircle2 className="w-4 h-4 text-[var(--app-muted)] absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type={showPassword ? "text" : "password"}
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  placeholder="Parolni qayta kiriting"
-                  autoComplete="new-password"
-                  className="w-full rounded-2xl soft-surface pl-10 pr-3.5 py-3 text-xs font-semibold outline-none"
-                />
-              </div>
-            )}
+            <AnimatePresence initial={false}>
+              {mode === "register" && (
+                <motion.div
+                  key="confirm-password-field"
+                  initial={{ height: 0, opacity: 0 }}
+                  animate={{ height: "auto", opacity: 1 }}
+                  exit={{ height: 0, opacity: 0 }}
+                  className="overflow-hidden"
+                >
+                  <div className="relative auth-input-glass rounded-2xl">
+                    <CheckCircle2 className="w-4 h-4 text-[var(--app-muted)] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type={showPassword ? "text" : "password"}
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      placeholder="Parolni qayta kiriting"
+                      autoComplete="new-password"
+                      className="w-full bg-transparent pl-10 pr-3.5 py-3 text-xs font-semibold outline-none"
+                    />
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
 
             {error && (
-              <div className="rounded-2xl bg-red-500/12 px-3.5 py-2.5 text-[11px] font-bold text-red-400">
+              <motion.div
+                initial={{ opacity: 0, y: -4 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="rounded-2xl bg-red-500/12 border border-red-500/20 px-3.5 py-2.5 text-[11px] font-bold text-red-400"
+              >
                 {error}
-              </div>
+              </motion.div>
             )}
 
             <button
               type="submit"
               disabled={loading}
-              className="w-full flex items-center justify-center gap-2 rounded-full ink-button py-3.5 text-xs font-extrabold shadow-md active:scale-[0.98] transition disabled:opacity-60"
+              className="w-full relative overflow-hidden flex items-center justify-center gap-2 rounded-full blossom-hero specular-rim py-3.5 text-xs font-extrabold text-white active:scale-[0.98] transition disabled:opacity-60 mt-1"
             >
               <span>
                 {loading
@@ -403,12 +526,13 @@ export function AuthGate({ onAuthenticated }: Props) {
               <ArrowRight className="w-4 h-4" />
             </button>
           </form>
-
-          <p className="text-center text-[10px] leading-relaxed text-[var(--app-muted)]">
-            Ma’lumotlaringiz shifrlangan holda saqlanadi. Profil ichida istalgan vaqt Telegram
-            raqamingizni tasdiqlashingiz mumkin.
-          </p>
         </div>
+
+        {/* MINIMAL PRIVACY FOOTER */}
+        <p className="text-center text-[10px] leading-relaxed text-[var(--app-muted)] px-4">
+          🔒 Ma’lumotlaringiz shifrlangan. Kirgandan so‘ng ham istalgan vaqt Telegram raqamingizni
+          tasdiqlashingiz mumkin.
+        </p>
       </motion.div>
     </div>
   );
