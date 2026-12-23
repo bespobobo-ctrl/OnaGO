@@ -165,19 +165,38 @@ export function ProfileTab({
         </button>
       )}
 
-      {/* Orders & Live Status Timeline */}
+      {/* Orders & Live Status Timeline (includes both Shop & Qor Parcha Gift Orders!) */}
       <section className="space-y-2.5">
         <div className="flex items-center gap-2">
           <Package className="w-4 h-4 text-[var(--app-primary)]" />
-          <h2 className="text-base font-extrabold">Buyurtmalarim ({orders.length})</h2>
+          <h2 className="text-base font-extrabold">
+            Buyurtmalarim ({orders.length + wallet.rewardOrders.length})
+          </h2>
         </div>
 
-        {orders.length === 0 ? (
+        {orders.length === 0 && wallet.rewardOrders.length === 0 ? (
           <div className="card-surface rounded-2xl p-4 text-xs text-[var(--app-muted)] text-center">
             Hali buyurtma bermagansiz. Do‘kon bo‘limidan ilk xaridingizni qiling!
           </div>
         ) : (
           <div className="space-y-3">
+            {wallet.rewardOrders.map((ro) => (
+              <div key={ro.id} className="card-surface winter-card-frost rounded-2xl p-3.5 space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-extrabold">❄️ #{ro.id} • Maxsus sovg‘a</span>
+                  <span className="rounded-full bg-[var(--app-primary)]/15 px-2.5 py-0.5 text-[10px] font-bold text-[var(--app-primary)]">
+                    {ro.status}
+                  </span>
+                </div>
+                <div className="text-xs font-bold">{ro.title}</div>
+                <div className="flex items-center justify-between text-[11px] text-[var(--app-muted)]">
+                  <span className="truncate pr-2">📍 {ro.deliveryAddress}</span>
+                  <span className="shrink-0 font-extrabold text-[var(--app-primary)]">
+                    {ro.costSnowflakes} ❄️
+                  </span>
+                </div>
+              </div>
+            ))}
             {orders.map((order) => {
               const stepIndex = ORDER_STEPS.findIndex((s) => s.key === order.status);
               return (

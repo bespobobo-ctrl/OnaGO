@@ -649,51 +649,7 @@ export function ShopTab({
         </div>
       )}
 
-      {/* Bestsellers / Weekly Hits Carousel (shown on default view) */}
-      {!search && !activeCategory && !favoritesOnly && hitProducts.length > 0 && (
-        <section className="space-y-2.5">
-          <div className="flex items-center justify-between px-0.5">
-            <div className="inline-flex items-center gap-1.5">
-              <Flame className="w-4 h-4 text-[var(--app-primary)]" />
-              <h2 className="text-sm font-extrabold tracking-tight">Hafta xitlari</h2>
-            </div>
-            <span className="text-[10px] font-bold text-[var(--app-primary)]">
-              Promokod: ONA10 (-10%)
-            </span>
-          </div>
-
-          <div className="flex gap-2.5 overflow-x-auto no-scrollbar pb-1">
-            {hitProducts.map((p) => (
-              <button
-                key={`hit-${p.id}`}
-                type="button"
-                onClick={() => openProductDetail(p)}
-                className="card-surface shrink-0 w-44 overflow-hidden rounded-[24px] text-left active:scale-[0.97] transition"
-              >
-                <div className="relative h-24 w-full overflow-hidden">
-                  <img src={p.image_url} alt={p.title} className="h-full w-full object-cover" />
-                  <span className="absolute left-2 top-2 rounded-full bg-[var(--app-primary)] px-2 py-0.5 text-[9px] font-extrabold text-white">
-                    Xit • -{p.discount_percent}%
-                  </span>
-                </div>
-                <div className="p-2.5">
-                  <div className="text-[11px] font-extrabold line-clamp-1">{p.title}</div>
-                  <div className="mt-1 flex items-center justify-between">
-                    <span className="text-xs font-extrabold text-[var(--app-primary)]">
-                      {formatUZS(p.price_uzs)}
-                    </span>
-                    <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-[var(--app-muted)]">
-                      <Star className="w-2.5 h-2.5 fill-amber-400 text-amber-400" /> {p.rating}
-                    </span>
-                  </div>
-                </div>
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* Main Product Grid */}
+      {/* Main Product Grid (Winter Frosted Cards) */}
       {filtered.length === 0 ? (
         <div className="card-surface rounded-[28px] p-8 text-center space-y-2">
           <div className="text-3xl">{favoritesOnly ? "🤍" : "🔍"}</div>
@@ -729,7 +685,7 @@ export function ShopTab({
             return (
               <div
                 key={product.id}
-                className="card-surface overflow-hidden rounded-[26px] flex flex-col"
+                className="card-surface winter-card-frost overflow-hidden rounded-[26px] flex flex-col"
               >
                 <div className="relative aspect-[4/3] overflow-hidden">
                   <img
@@ -738,9 +694,14 @@ export function ShopTab({
                     onClick={() => openProductDetail(product)}
                     className="h-full w-full object-cover cursor-pointer transition duration-300 hover:scale-105"
                   />
+                  {/* Soft Frost Vignette at Top of Image */}
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-0 top-0 h-8 bg-gradient-to-b from-white/35 to-transparent"
+                  />
                   {product.discount_percent > 0 && (
-                    <span className="absolute left-2 top-2 rounded-full bg-[#1f161a]/82 px-2 py-0.5 text-[10px] font-bold text-white backdrop-blur-md">
-                      -{product.discount_percent}%
+                    <span className="newyear-pill absolute left-2 top-2 rounded-full px-2 py-0.5 text-[10px] font-extrabold text-white shadow-sm">
+                      ❄️ -{product.discount_percent}%
                     </span>
                   )}
                   <button
@@ -921,11 +882,48 @@ export function ShopTab({
               </div>
             </div>
 
-            <img
-              src={selectedProduct.image_url}
-              alt={selectedProduct.title}
-              className="aspect-[16/10] w-full rounded-[24px] object-cover"
-            />
+            <div className="relative overflow-hidden rounded-[24px]">
+              <img
+                src={selectedProduct.image_url}
+                alt={selectedProduct.title}
+                className="aspect-[16/10] w-full object-cover"
+              />
+              {/* Festive Winter Snowfall inside Product Detail Image */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 overflow-hidden bg-gradient-to-t from-[#1f161a]/45 via-transparent to-white/15"
+              >
+                {[
+                  { left: "10%", dur: "4.6s", delay: "0s" },
+                  { left: "24%", dur: "5.8s", delay: "-1.5s" },
+                  { left: "39%", dur: "4.2s", delay: "-2.8s" },
+                  { left: "54%", dur: "6.1s", delay: "-0.7s" },
+                  { left: "68%", dur: "4.9s", delay: "-3.2s" },
+                  { left: "82%", dur: "5.4s", delay: "-1.9s" },
+                  { left: "91%", dur: "4.5s", delay: "-2.4s" },
+                ].map((sf, idx) => (
+                  <span
+                    key={idx}
+                    className="pdp-snow-flake"
+                    style={{
+                      left: sf.left,
+                      animationDuration: sf.dur,
+                      animationDelay: sf.delay,
+                    }}
+                  >
+                    ❄
+                  </span>
+                ))}
+              </div>
+              <div className="absolute bottom-2.5 left-2.5 right-2.5 flex items-center justify-between">
+                <span className="newyear-pill inline-flex items-center gap-1 rounded-full px-3 py-1 text-[10px] font-extrabold text-white shadow-md">
+                  🎄 Yangi yil sovg‘a o‘rami bepul
+                </span>
+                <span className="rounded-full bg-[#1f161a]/75 px-2.5 py-1 text-[10px] font-extrabold text-white backdrop-blur-md">
+                  +❄️ Qor parcha
+                </span>
+              </div>
+            </div>
 
             <div>
               <div className="flex items-center gap-2 text-xs text-[var(--app-muted)]">

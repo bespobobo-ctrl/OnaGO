@@ -242,6 +242,82 @@ html.perf-low .shop-3d-card {
   transform: none !important;
 }
 
+/* Winter & New Year Festive Product Card & PDP Snow Effects (GPU-only) */
+.winter-card-frost {
+  position: relative;
+}
+
+.winter-card-frost::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 3px;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.15) 0%,
+    rgba(255, 255, 255, 0.9) 35%,
+    rgba(255, 226, 240, 0.95) 55%,
+    rgba(255, 255, 255, 0.85) 80%,
+    rgba(255, 255, 255, 0.15) 100%
+  );
+  border-radius: 26px 26px 0 0;
+  pointer-events: none;
+  z-index: 5;
+}
+
+@keyframes pdp-snow-drift {
+  0% {
+    transform: translate3d(0, -14px, 0) rotate(0deg);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.92;
+  }
+  85% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate3d(14px, 210px, 0) rotate(220deg);
+    opacity: 0;
+  }
+}
+
+.pdp-snow-flake {
+  position: absolute;
+  top: -12px;
+  color: #ffffff;
+  font-size: 11px;
+  text-shadow: 0 0 8px rgba(255, 255, 255, 0.9), 0 0 14px rgba(240, 126, 165, 0.65);
+  pointer-events: none;
+  will-change: transform, opacity;
+  animation: pdp-snow-drift linear infinite;
+}
+
+@keyframes festive-shimmer {
+  0% {
+    background-position: -200% center;
+  }
+  100% {
+    background-position: 200% center;
+  }
+}
+
+.newyear-pill {
+  background: linear-gradient(
+    110deg,
+    rgba(212, 91, 132, 0.88) 0%,
+    rgba(245, 176, 98, 0.92) 45%,
+    rgba(212, 91, 132, 0.88) 100%
+  );
+  background-size: 200% auto;
+  animation: festive-shimmer 4.5s linear infinite;
+}
+
+html.perf-low .pdp-snow-flake,
+html.perf-low .newyear-pill {
+  animation: none !important;
+}
+
 html.perf-low .winter-layer {
   display: none !important;
 }
