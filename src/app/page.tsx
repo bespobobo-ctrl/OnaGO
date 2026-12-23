@@ -25,6 +25,7 @@ import { ContentTab } from "@/components/ContentTab";
 import { AiTab } from "@/components/AiTab";
 import { ProfileTab } from "@/components/ProfileTab";
 import { AdminPanel } from "@/components/AdminPanel";
+import { WinterAtmosphere } from "@/components/WinterAtmosphere";
 
 export default function SuperAppPage() {
   const [activeTab, setActiveTab] = useState<TabKey>("home");
@@ -181,6 +182,7 @@ export default function SuperAppPage() {
 
   return (
     <main className="mx-auto min-h-screen max-w-md relative">
+      <WinterAtmosphere />
       {toast && (
         <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[60] rounded-full bg-[#22181c] px-4 py-2 text-xs font-bold text-white shadow-xl">
           {toast}
