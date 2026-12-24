@@ -106,6 +106,43 @@ export async function trackFeatureVisit(sectionKey: string, user?: UserProfile |
   }
 }
 
+export async function syncUserProfileAndWalletToCloud(
+  user: UserProfile,
+  wallet?: { balance: number; lifetimeEarned: number }
+): Promise<void> {
+  const sess = loadAuthSession();
+  if (
+    sess?.role === "admin" ||
+    String(user.login || "").toLowerCase() === "onaadmin"
+  ) {
+    return;
+  }
+  const db = getFirebaseDb();
+  if (!db) return;
+  try {
+    const uid = user.login ? `login_${user.login}` : String(user.telegram_id || user.id);
+    await setDoc(
+      doc(db, "users", uid),
+      {
+        name: `${user.first_name || ""} ${user.last_name || ""}`.trim() || "Aziz ona",
+        first_name: user.first_name || null,
+        username: user.username || user.login || null,
+        photo_url: user.photo_url || null,
+        ...(wallet
+          ? {
+              snowflake_balance: wallet.balance,
+              snowflake_lifetime: wallet.lifetimeEarned,
+            }
+          : {}),
+        last_active_at: new Date().toISOString(),
+      },
+      { merge: true }
+    );
+  } catch {
+    // ignore offline sync error
+  }
+}
+
 const DELIVERY_TEXT = "Yetkazib berish: 5–7 kun ichida";
 
 const SEED_CATEGORIES: (Category & { sortOrder: number })[] = [
@@ -425,6 +462,38 @@ export async function handleFirebaseRequest<T>(
         const uid = me.login ? `login_${me.login}` : String(me.telegram_id || me.id);
         const userDocRef = doc(db, "users", uid);
         const existingSnap = await getDoc(userDocRef);
+        const existingData = existingSnap.exists() ? existingSnap.data() : null;
+        if (existingData) {
+          if (typeof existingData.photo_url === "string" && existingData.photo_url && !me.photo_url) {
+            me.photo_url = existingData.photo_url;
+          }
+          if (typeof existingData.first_name === "string" && existingData.first_name && me.first_name === "Aziz ona") {
+            me.first_name = existingData.first_name;
+          }
+          if (
+            typeof window !== "undefined" &&
+            typeof existingData.snowflake_balance === "number" &&
+            existingData.snowflake_balance > 0
+          ) {
+            try {
+              const rawW = localStorage.getItem("onalar_snowflake_wallet_v2");
+              if (rawW) {
+                const parsedW = JSON.parse(rawW);
+                if (existingData.snowflake_balance > (parsedW.balance || 0)) {
+                  parsedW.balance = existingData.snowflake_balance;
+                  parsedW.lifetimeEarned = Math.max(
+                    parsedW.lifetimeEarned || 0,
+                    Number(existingData.snowflake_lifetime || existingData.snowflake_balance)
+                  );
+                  localStorage.setItem("onalar_snowflake_wallet_v2", JSON.stringify(parsedW));
+                  window.dispatchEvent(new Event("onalar-snowflake-updated"));
+                }
+              }
+            } catch {
+              // ignore
+            }
+          }
+        }
         const alreadyCounted =
           typeof window !== "undefined" && sessionStorage.getItem("onalar_fb_visit_counted");
 

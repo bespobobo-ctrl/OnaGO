@@ -23,10 +23,15 @@ import {
   Send,
   Camera,
   Pencil,
+  Heart,
+  ShoppingBag,
+  X,
+  Target,
 } from "lucide-react";
-import { BudgetSummary, Order, SegmentOption, UserProfile } from "@/lib/types";
+import { BudgetSummary, Order, Product, SegmentOption, UserProfile } from "@/lib/types";
 import { apiRequest, formatUZS } from "@/lib/api";
 import { getSellerTelegramUrl } from "@/lib/storeSettings";
+import { syncUserProfileAndWalletToCloud } from "@/lib/firebaseStore";
 import {
   hapticImpact,
   hapticNotify,
@@ -49,13 +54,26 @@ interface Props {
   user: UserProfile | null;
   segments: SegmentOption[];
   orders: Order[];
+  products?: Product[];
   budget: BudgetSummary | null;
   onChangeSegment: () => void;
   onUserUpdated: (u: UserProfile) => void;
   onBudgetUpdated: () => Promise<void>;
   onLogout: () => void;
   onNavigateHome?: () => void;
+  onNavigateShop?: () => void;
+  onOpenProduct?: (p: Product) => void;
+  onAddToCart?: (productId: number) => Promise<void>;
+  onToggleFavorite?: (productId: number) => Promise<void>;
 }
+
+const PAYMENT_LABELS: Record<string, string> = {
+  cash: "Naqd to‘lov",
+  card_transfer: "Karta o‘tkazma",
+  click: "Click",
+  payme: "Payme",
+  telegram_stars: "Telegram Stars",
+};
 
 const ORDER_STEPS = [
   { key: "accepted", label: "Qabul qilindi" },
@@ -104,12 +122,17 @@ export function ProfileTab({
   user,
   segments,
   orders,
+  products = [],
   budget,
   onChangeSegment,
   onUserUpdated,
   onBudgetUpdated,
   onLogout,
   onNavigateHome,
+  onNavigateShop,
+  onOpenProduct,
+  onAddToCart,
+  onToggleFavorite,
 }: Props) {
   const [subTab, setSubTab] = useState<"useful" | "orders" | "budget" | "settings">("useful");
   const [expandedOrderId, setExpandedOrderId] = useState<number | null>(null);
@@ -123,19 +146,38 @@ export function ProfileTab({
   const [category, setCategory] = useState("Oziq-ovqat");
   const [amount, setAmount] = useState("");
   const [budgetError, setBudgetError] = useState("");
+  const [monthlyLimit, setMonthlyLimit] = useState<number>(() => {
+    if (typeof window === "undefined") return 3000000;
+    const saved = Number(localStorage.getItem("onago_monthly_budget_limit_v1") || "0");
+    return saved > 0 ? saved : 3000000;
+  });
+  const [editingLimit, setEditingLimit] = useState(false);
+  const [limitDraft, setLimitDraft] = useState("");
 
   const [wallet, setWallet] = useState<SnowflakeWallet>(() => loadSnowflakeWallet());
   const [snowOpen, setSnowOpen] = useState(false);
+  const [favoritesOpen, setFavoritesOpen] = useState(false);
   const [editProfileOpen, setEditProfileOpen] = useState(false);
   const [psychLabel, setPsychLabel] = useState<string | null>(null);
+
+  const favoriteProducts = useMemo(
+    () => products.filter((p) => p.is_favorite),
+    [products]
+  );
 
   useEffect(() => {
     setWallet(loadSnowflakeWallet());
     setPsychLabel(getSavedPsychLabel());
-    const sync = () => setWallet(loadSnowflakeWallet());
+    const sync = () => {
+      const latest = loadSnowflakeWallet();
+      setWallet(latest);
+      if (user) {
+        void syncUserProfileAndWalletToCloud(user, latest);
+      }
+    };
     window.addEventListener("onalar-snowflake-updated", sync);
     return () => window.removeEventListener("onalar-snowflake-updated", sync);
-  }, []);
+  }, [user]);
 
   const expenseBreakdown = useMemo(() => {
     if (!budget) return [];
@@ -421,20 +463,30 @@ export function ProfileTab({
             </div>
           </motion.button>
 
-          <div className="flex items-center justify-between rounded-[22px] bg-black/18 px-3.5 py-3 ring-1 ring-white/15 backdrop-blur-md">
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.96 }}
+            onClick={() => {
+              hapticSelect();
+              setFavoritesOpen(true);
+            }}
+            className="flex items-center justify-between rounded-[22px] bg-black/18 px-3.5 py-3 text-left ring-1 ring-white/15 backdrop-blur-md"
+          >
             <div>
               <div className="text-[9.5px] font-bold uppercase tracking-wider text-white/75">
-                Cashback bonus
+                Sevimlilar
               </div>
-              <div className="mt-0.5 text-[15px] font-extrabold leading-none">
-                {formatUZS(user.bonus_points)}
+              <div className="mt-0.5 text-[16px] font-extrabold leading-none">
+                {favoriteProducts.length} ta
               </div>
-              <div className="mt-1 text-[9.5px] font-semibold text-amber-200">Xaridga tayyor</div>
+              <div className="mt-1 text-[9.5px] font-semibold text-amber-200">
+                Saqlanganlar →
+              </div>
             </div>
-            <div className="flex h-9 w-9 items-center justify-center rounded-2xl bg-amber-300/20">
-              <Award className="w-4 h-4 text-amber-200" />
+            <div className="flex h-9 w-9 items-center justify-center rounded-2xl bg-white/15">
+              <Heart className="w-4 h-4 text-rose-200 fill-rose-200" />
             </div>
-          </div>
+          </motion.button>
         </div>
 
         {/* LUMINOUS VIP TIER PROGRESS */}
@@ -513,12 +565,25 @@ export function ProfileTab({
       {subTab === "orders" && (
         <section className="space-y-3">
           {totalOrdersCount === 0 ? (
-            <div className="card-surface rounded-[26px] p-6 text-center space-y-2">
+            <div className="card-surface rounded-[26px] p-6 text-center space-y-3">
               <div className="text-3xl">🛍️</div>
               <div className="text-sm font-extrabold">Hali buyurtmalar yo‘q</div>
               <p className="text-xs text-[var(--app-muted)]">
-                Do‘kon bo‘limidan ilk xaridingizni qiling va +❄️ Qor parcha yig‘ing!
+                Do‘kon bo‘limidan ilk xaridingizni qiling va har bir xarid uchun +❄️ Qor parcha yig‘ing!
               </p>
+              {onNavigateShop && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    hapticImpact("light");
+                    onNavigateShop();
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-full blossom-hero specular-rim px-5 py-2.5 text-xs font-extrabold text-white shadow-md active:scale-95 transition"
+                >
+                  <ShoppingBag className="w-3.5 h-3.5" />
+                  <span>Do‘konga o‘tish →</span>
+                </button>
+              )}
             </div>
           ) : (
             <>
@@ -619,7 +684,9 @@ export function ProfileTab({
                           <div className="rounded-2xl soft-surface p-2.5 space-y-1 text-[11px] text-[var(--app-muted)]">
                             <div>📍 Manzil: {order.delivery_address}</div>
                             <div>📞 Telefon: {order.customer_phone}</div>
-                            <div>💳 To‘lov: {order.payment_method}</div>
+                            <div>
+                              💳 To‘lov: {PAYMENT_LABELS[order.payment_method] || order.payment_method}
+                            </div>
                             {order.discount_uzs > 0 && (
                               <div className="text-[var(--app-sage)] font-bold">
                                 🏷️ Chegirma: -{formatUZS(order.discount_uzs)}
@@ -649,26 +716,119 @@ export function ProfileTab({
       {subTab === "budget" && (
         <section className="space-y-3.5">
           {budget && (
-            <div className="grid grid-cols-3 gap-2 text-center">
-              <div className="card-surface rounded-[22px] p-3">
-                <div className="text-[10px] font-semibold text-[var(--app-muted)]">Kirim</div>
-                <div className="mt-0.5 text-xs font-extrabold text-[var(--app-sage)]">
-                  +{budget.total_income_uzs.toLocaleString("ru-RU")}
+            <>
+              <div className="grid grid-cols-3 gap-2 text-center">
+                <div className="card-surface rounded-[22px] p-3">
+                  <div className="text-[10px] font-semibold text-[var(--app-muted)]">Kirim</div>
+                  <div className="mt-0.5 text-xs font-extrabold text-[var(--app-sage)]">
+                    +{budget.total_income_uzs.toLocaleString("ru-RU")}
+                  </div>
+                </div>
+                <div className="card-surface rounded-[22px] p-3">
+                  <div className="text-[10px] font-semibold text-[var(--app-muted)]">Chiqim</div>
+                  <div className="mt-0.5 text-xs font-extrabold text-[var(--app-primary)]">
+                    -{budget.total_expense_uzs.toLocaleString("ru-RU")}
+                  </div>
+                </div>
+                <div className="card-surface rounded-[22px] p-3">
+                  <div className="text-[10px] font-semibold text-[var(--app-muted)]">Qoldiq</div>
+                  <div className="mt-0.5 text-xs font-extrabold">
+                    {budget.balance_uzs.toLocaleString("ru-RU")}
+                  </div>
                 </div>
               </div>
-              <div className="card-surface rounded-[22px] p-3">
-                <div className="text-[10px] font-semibold text-[var(--app-muted)]">Chiqim</div>
-                <div className="mt-0.5 text-xs font-extrabold text-[var(--app-primary)]">
-                  -{budget.total_expense_uzs.toLocaleString("ru-RU")}
-                </div>
-              </div>
-              <div className="card-surface rounded-[22px] p-3">
-                <div className="text-[10px] font-semibold text-[var(--app-muted)]">Qoldiq</div>
-                <div className="mt-0.5 text-xs font-extrabold">
-                  {budget.balance_uzs.toLocaleString("ru-RU")}
-                </div>
-              </div>
-            </div>
+
+              {/* MONTHLY SPENDING LIMIT CARD */}
+              {(() => {
+                const pct =
+                  monthlyLimit > 0
+                    ? Math.round((budget.total_expense_uzs / monthlyLimit) * 100)
+                    : 0;
+                const barCls =
+                  pct >= 100
+                    ? "bg-red-500"
+                    : pct >= 75
+                    ? "bg-amber-400"
+                    : "bg-[var(--app-sage)]";
+                return (
+                  <div className="card-surface rounded-[24px] p-3.5 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 text-xs font-extrabold">
+                        <Target className="w-4 h-4 text-[var(--app-primary)]" />
+                        <span>Oylik xarajat limiti</span>
+                      </div>
+                      {editingLimit ? (
+                        <div className="flex items-center gap-1">
+                          <input
+                            type="number"
+                            value={limitDraft}
+                            onChange={(e) => setLimitDraft(e.target.value)}
+                            placeholder="3000000"
+                            className="w-24 rounded-xl soft-surface px-2.5 py-1 text-[11px] font-extrabold outline-none"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const parsed = parseInt(limitDraft, 10);
+                              if (parsed > 0) {
+                                setMonthlyLimit(parsed);
+                                localStorage.setItem(
+                                  "onago_monthly_budget_limit_v1",
+                                  String(parsed)
+                                );
+                                hapticNotify("success");
+                              }
+                              setEditingLimit(false);
+                            }}
+                            className="rounded-xl bg-[var(--app-sage)] px-2.5 py-1 text-[10.5px] font-extrabold text-white"
+                          >
+                            OK
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            hapticSelect();
+                            setLimitDraft(String(monthlyLimit));
+                            setEditingLimit(true);
+                          }}
+                          className="rounded-full soft-surface px-2.5 py-1 text-[10.5px] font-extrabold text-[var(--app-primary)]"
+                        >
+                          {formatUZS(monthlyLimit)} ✎
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="h-2 w-full overflow-hidden rounded-full soft-surface">
+                      <div
+                        className={`h-full rounded-full transition-all duration-500 ${barCls}`}
+                        style={{ width: `${Math.min(100, Math.max(pct > 0 ? 5 : 0, pct))}%` }}
+                      />
+                    </div>
+
+                    <div className="flex items-center justify-between text-[10.5px]">
+                      <span className="text-[var(--app-muted)]">
+                        Sarflandi: <strong>{pct}%</strong>
+                      </span>
+                      <span
+                        className={`font-bold ${
+                          pct >= 100
+                            ? "text-red-400"
+                            : pct >= 75
+                            ? "text-amber-400"
+                            : "text-[var(--app-sage)]"
+                        }`}
+                      >
+                        {pct >= 100
+                          ? "Limitdan oshdi!"
+                          : `Qoldi: ${formatUZS(Math.max(0, monthlyLimit - budget.total_expense_uzs))}`}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })()}
+            </>
           )}
 
           {/* Add Entry Form with Category Chips */}
@@ -1004,7 +1164,10 @@ export function ProfileTab({
       {snowOpen && (
         <SnowflakeShopModal
           wallet={wallet}
-          onWalletChange={setWallet}
+          onWalletChange={(next) => {
+            setWallet(next);
+            void syncUserProfileAndWalletToCloud(user, next);
+          }}
           onClose={() => setSnowOpen(false)}
         />
       )}
@@ -1012,10 +1175,133 @@ export function ProfileTab({
       {editProfileOpen && (
         <ProfileEditModal
           user={user}
-          onSaved={(updated) => onUserUpdated(updated)}
+          onSaved={(updated) => {
+            onUserUpdated(updated);
+            void syncUserProfileAndWalletToCloud(updated, wallet);
+          }}
           onClose={() => setEditProfileOpen(false)}
         />
       )}
+
+      {/* SAVED FAVORITE PRODUCTS MODAL */}
+      <AnimatePresence>
+        {favoritesOpen && (
+          <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/65 backdrop-blur-md">
+            <motion.div
+              initial={{ y: "100%" }}
+              animate={{ y: 0 }}
+              exit={{ y: "100%" }}
+              transition={{ type: "spring", stiffness: 320, damping: 32 }}
+              className="w-full max-w-md rounded-t-[34px] glass-strong p-5 max-h-[84vh] overflow-y-auto no-scrollbar space-y-4"
+            >
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-full blossom-hero text-white">
+                    <Heart className="w-5 h-5 fill-white" />
+                  </div>
+                  <div>
+                    <h2 className="text-base font-extrabold leading-tight">Sevimli mahsulotlar</h2>
+                    <p className="text-[11px] text-[var(--app-muted)]">
+                      {favoriteProducts.length} ta saqlangan tovar
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setFavoritesOpen(false)}
+                  aria-label="Yopish"
+                  className="flex h-8 w-8 items-center justify-center rounded-full soft-surface"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {favoriteProducts.length === 0 ? (
+                <div className="card-surface rounded-[24px] p-6 text-center space-y-3">
+                  <div className="text-3xl">💝</div>
+                  <div className="text-sm font-extrabold">Sevimlilar ro‘yxati bo‘sh</div>
+                  <p className="text-xs text-[var(--app-muted)]">
+                    Do‘konda yoqqan mahsulotlarga yurakcha bosing — shu yerda tez topasiz.
+                  </p>
+                  {onNavigateShop && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFavoritesOpen(false);
+                        onNavigateShop();
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-full blossom-hero px-5 py-2.5 text-xs font-extrabold text-white"
+                    >
+                      <ShoppingBag className="w-3.5 h-3.5" />
+                      <span>Do‘konga o‘tish</span>
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {favoriteProducts.map((p) => (
+                    <div
+                      key={p.id}
+                      className="card-surface rounded-[22px] p-3 flex items-center gap-3"
+                    >
+                      <img
+                        src={p.image_url}
+                        alt={p.title}
+                        onClick={() => {
+                          setFavoritesOpen(false);
+                          onOpenProduct?.(p);
+                        }}
+                        className="h-14 w-14 rounded-2xl object-cover shrink-0 cursor-pointer"
+                      />
+                      <div
+                        className="min-w-0 flex-1 cursor-pointer"
+                        onClick={() => {
+                          setFavoritesOpen(false);
+                          onOpenProduct?.(p);
+                        }}
+                      >
+                        <div className="text-xs font-extrabold truncate">{p.title}</div>
+                        <div className="text-[11px] text-[var(--app-muted)]">{p.category_name}</div>
+                        <div className="mt-0.5 text-xs font-extrabold text-[var(--app-primary)]">
+                          {formatUZS(p.price_uzs)}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {onAddToCart && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              hapticImpact("light");
+                              void onAddToCart(p.id);
+                            }}
+                            aria-label="Savatchaga qo‘shish"
+                            className="flex h-9 w-9 items-center justify-center rounded-full blossom-hero text-white active:scale-90 transition"
+                          >
+                            <ShoppingBag className="w-4 h-4" />
+                          </button>
+                        )}
+                        {onToggleFavorite && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              hapticImpact("light");
+                              void onToggleFavorite(p.id);
+                            }}
+                            aria-label="Sevimlilardan olish"
+                            className="flex h-9 w-9 items-center justify-center rounded-full soft-surface text-[var(--app-primary)] active:scale-90 transition"
+                          >
+                            <Heart className="w-4 h-4 fill-current" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
     </motion.div>
   );
 }

@@ -395,6 +395,7 @@ export default function SuperAppPage() {
           user={user}
           segments={segments}
           orders={orders}
+          products={products}
           budget={budget}
           onChangeSegment={() => setShowOnboarding(true)}
           onUserUpdated={setUser}
@@ -404,6 +405,13 @@ export default function SuperAppPage() {
           }}
           onLogout={handleLogout}
           onNavigateHome={() => setActiveTab("home")}
+          onNavigateShop={() => setActiveTab("shop")}
+          onOpenProduct={(p) => {
+            setSelectedProduct(p);
+            setActiveTab("shop");
+          }}
+          onAddToCart={handleQuickAddToCart}
+          onToggleFavorite={handleToggleFavorite}
         />
       )}
 
