@@ -303,7 +303,7 @@ export function ProfileTab({
     <motion.div
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      className="space-y-4 px-4 pb-16 pt-3"
+      className="space-y-4 px-4 pb-1 pt-3"
     >
       {/* 2026 SPATIAL LIQUID GLASS MEMBERSHIP HERO CARD */}
       <section className="relative overflow-hidden rounded-[32px] profile-luxury-card p-5 text-white space-y-4">

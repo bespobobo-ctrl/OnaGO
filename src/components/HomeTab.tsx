@@ -269,7 +269,7 @@ export function HomeTab({
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.25 }}
-      className="space-y-4 px-4 pb-6 pt-3"
+      className="space-y-4 px-4 pb-1 pt-3"
     >
       {/* LAYER 1: Clean, airy Top App Bar (Zero collisions) */}
       <header className="flex items-center justify-between gap-3">

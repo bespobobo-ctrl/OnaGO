@@ -655,7 +655,7 @@ export function ContentTab({
     <motion.div
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      className="space-y-4 px-4 pb-16 pt-3"
+      className="space-y-4 px-4 pb-1 pt-3"
     >
       {/* EDITORIAL HEADER */}
       <div className="flex items-start justify-between gap-2">
