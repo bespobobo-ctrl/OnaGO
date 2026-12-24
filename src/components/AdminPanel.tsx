@@ -229,6 +229,7 @@ export function AdminPanel({
   // Analytics state
   const [userFilter, setUserFilter] = useState<"all" | "active" | "inactive">("all");
   const [userSearch, setUserSearch] = useState("");
+  const [chartMode, setChartMode] = useState<"revenue" | "visits">("revenue");
 
   // Orders state
   const [orderSource, setOrderSource] = useState<"shop" | "rewards">("shop");
@@ -633,6 +634,11 @@ export function AdminPanel({
   const maxWeeklyVisits = useMemo(() => {
     if (!stats?.weekly_visits?.length) return 1;
     return Math.max(1, ...stats.weekly_visits.map((d) => d.visits));
+  }, [stats]);
+
+  const maxWeeklyRevenue = useMemo(() => {
+    if (!stats?.weekly_revenue?.length) return 1;
+    return Math.max(1, ...stats.weekly_revenue.map((d) => d.revenue_uzs));
   }, [stats]);
 
   // Product Studio Openers
@@ -1421,48 +1427,133 @@ export function AdminPanel({
             </section>
           )}
 
-          {/* 7-DAY VISITS CHART */}
+          {/* 7-DAY REVENUE & VISITS TOGGLE CHART */}
           {stats.weekly_visits && stats.weekly_visits.length > 0 && (
             <section className="card-surface rounded-[28px] p-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-extrabold">Oxirgi 7 kunlik tashriflar</h3>
-                <span className="text-[11px] font-bold text-[var(--app-primary)]">
-                  Kunlik faollik
-                </span>
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-extrabold">
+                    {chartMode === "revenue" ? "Oxirgi 7 kunlik tushum" : "Oxirgi 7 kunlik tashriflar"}
+                  </h3>
+                  <p className="text-[11px] text-[var(--app-muted)]">
+                    {chartMode === "revenue"
+                      ? "Kunlik real savdo hajmi (so‘m)"
+                      : "Ilovaga kunlik kirishlar soni"}
+                  </p>
+                </div>
+
+                <div className="inline-flex rounded-full soft-surface p-1 text-[10.5px] font-extrabold shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      hapticSelect();
+                      setChartMode("revenue");
+                    }}
+                    className={`rounded-full px-2.5 py-1 transition ${
+                      chartMode === "revenue"
+                        ? "bg-[var(--app-ink)] text-[var(--app-ink-contrast)]"
+                        : "text-[var(--app-muted)]"
+                    }`}
+                  >
+                    Tushum
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      hapticSelect();
+                      setChartMode("visits");
+                    }}
+                    className={`rounded-full px-2.5 py-1 transition ${
+                      chartMode === "visits"
+                        ? "bg-[var(--app-ink)] text-[var(--app-ink-contrast)]"
+                        : "text-[var(--app-muted)]"
+                    }`}
+                  >
+                    Tashrif
+                  </button>
+                </div>
               </div>
 
-              <div className="grid grid-cols-7 gap-2.5 items-end h-28 pt-2">
-                {stats.weekly_visits.map((pt, i) => {
-                  const isToday = i === stats.weekly_visits.length - 1;
-                  const heightPct = Math.max(16, Math.round((pt.visits / maxWeeklyVisits) * 100));
-                  return (
-                    <div key={i} className="flex flex-col items-center gap-1.5 h-full justify-end">
-                      <span
-                        className={`text-[10.5px] font-extrabold ${
-                          isToday ? "text-[var(--app-primary)]" : "text-[var(--app-muted)]"
-                        }`}
-                      >
-                        {pt.visits}
-                      </span>
-                      <div className="w-full flex-1 flex items-end">
-                        <div
-                          className={`w-full rounded-t-xl transition-all duration-500 ${
-                            isToday ? "blossom-hero shadow-md" : "bg-[var(--app-primary)]/35"
+              {chartMode === "revenue" && stats.weekly_revenue && stats.weekly_revenue.length > 0 ? (
+                <div className="grid grid-cols-7 gap-2 items-end h-32 pt-2">
+                  {stats.weekly_revenue.map((pt, i) => {
+                    const isToday = i === stats.weekly_revenue!.length - 1;
+                    const heightPct =
+                      pt.revenue_uzs > 0
+                        ? Math.max(16, Math.round((pt.revenue_uzs / maxWeeklyRevenue) * 100))
+                        : 8;
+                    const shortAmt =
+                      pt.revenue_uzs >= 1_000_000
+                        ? `${(pt.revenue_uzs / 1_000_000).toFixed(1)}M`
+                        : pt.revenue_uzs >= 1_000
+                        ? `${Math.round(pt.revenue_uzs / 1_000)}k`
+                        : "0";
+                    return (
+                      <div key={i} className="flex flex-col items-center gap-1.5 h-full justify-end">
+                        <span
+                          className={`text-[10px] font-extrabold ${
+                            isToday ? "text-[var(--app-sage)]" : "text-[var(--app-muted)]"
                           }`}
-                          style={{ height: `${heightPct}%` }}
-                        />
+                        >
+                          {shortAmt}
+                        </span>
+                        <div className="w-full flex-1 flex items-end">
+                          <div
+                            className={`w-full rounded-t-xl transition-all duration-500 ${
+                              isToday
+                                ? "bg-[var(--app-sage)] shadow-md"
+                                : pt.revenue_uzs > 0
+                                ? "bg-[var(--app-sage)]/45"
+                                : "soft-surface"
+                            }`}
+                            style={{ height: `${heightPct}%` }}
+                          />
+                        </div>
+                        <span
+                          className={`text-[10.5px] font-bold ${
+                            isToday ? "text-[var(--app-sage)]" : "text-[var(--app-muted)]"
+                          }`}
+                        >
+                          {isToday ? "Bugun" : pt.label}
+                        </span>
                       </div>
-                      <span
-                        className={`text-[10.5px] font-bold ${
-                          isToday ? "text-[var(--app-primary)]" : "text-[var(--app-muted)]"
-                        }`}
-                      >
-                        {isToday ? "Bugun" : pt.label}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="grid grid-cols-7 gap-2.5 items-end h-32 pt-2">
+                  {stats.weekly_visits.map((pt, i) => {
+                    const isToday = i === stats.weekly_visits.length - 1;
+                    const heightPct = Math.max(16, Math.round((pt.visits / maxWeeklyVisits) * 100));
+                    return (
+                      <div key={i} className="flex flex-col items-center gap-1.5 h-full justify-end">
+                        <span
+                          className={`text-[10.5px] font-extrabold ${
+                            isToday ? "text-[var(--app-primary)]" : "text-[var(--app-muted)]"
+                          }`}
+                        >
+                          {pt.visits}
+                        </span>
+                        <div className="w-full flex-1 flex items-end">
+                          <div
+                            className={`w-full rounded-t-xl transition-all duration-500 ${
+                              isToday ? "blossom-hero shadow-md" : "bg-[var(--app-primary)]/35"
+                            }`}
+                            style={{ height: `${heightPct}%` }}
+                          />
+                        </div>
+                        <span
+                          className={`text-[10.5px] font-bold ${
+                            isToday ? "text-[var(--app-primary)]" : "text-[var(--app-muted)]"
+                          }`}
+                        >
+                          {isToday ? "Bugun" : pt.label}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </section>
           )}
 

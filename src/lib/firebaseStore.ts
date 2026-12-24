@@ -15,8 +15,10 @@ import { getFirebaseDb, isFirebaseConfigured, uploadImageToFirebase } from "./fi
 import { handleStandaloneRequest } from "./standaloneStore";
 import {
   AdminStats,
+  AdminTopProduct,
   BackupLog,
   Category,
+  DailyRevenuePoint,
   FeatureUsageStat,
   HomeFeed,
   Order,
@@ -93,6 +95,7 @@ export async function trackFeatureVisit(sectionKey: string, user?: UserProfile |
         doc(db, "users", uid),
         {
           favorite_section: sectionKey,
+          section_counts: { [sectionKey]: increment(1) },
           last_active_at: new Date().toISOString(),
         },
         { merge: true }
@@ -454,15 +457,29 @@ export async function handleFirebaseRequest<T>(
     return me as T;
   }
 
-  // 5. ORDERS (REAL CENTRALIZED ORDERS)
+  // 5. ORDERS (REAL CENTRALIZED ORDERS + AUTO INVENTORY STOCK SYNC)
   if (path === "/api/shop/orders" && method === "POST") {
     const order = await handleStandaloneRequest<Order>(path, options);
     const me = await handleStandaloneRequest<UserProfile>("/api/auth/me");
-    await setDoc(doc(db, "orders", String(order.id)), {
+    const batch = writeBatch(db);
+    batch.set(doc(db, "orders", String(order.id)), {
       ...order,
       user_telegram_id: me.telegram_id,
+      user_login: me.login || null,
       createdAtMs: Date.now(),
     });
+
+    // Automatically deduct purchased quantity from Firestore product inventory
+    for (const item of order.items || []) {
+      const prodRef = doc(db, "products", String(item.product_id));
+      const prodSnap = await getDoc(prodRef);
+      if (prodSnap.exists()) {
+        const curStock = Number(prodSnap.data()?.stock ?? 0);
+        const nextStock = Math.max(0, curStock - Number(item.quantity || 1));
+        batch.update(prodRef, { stock: nextStock });
+      }
+    }
+    await batch.commit();
     return order as T;
   }
 
@@ -487,7 +504,34 @@ export async function handleFirebaseRequest<T>(
     const nextStatus = String(body.status);
     const nextLabel = labels[nextStatus] || nextStatus;
     const refDoc = doc(db, "orders", String(id));
+    const prevSnap = await getDoc(refDoc);
+    const prevOrder = prevSnap.exists() ? (prevSnap.data() as Order) : null;
+
     await updateDoc(refDoc, { status: nextStatus, status_label: nextLabel });
+
+    // Restore stock when cancelled; deduct again if un-cancelled
+    if (prevOrder && prevOrder.status !== nextStatus && Array.isArray(prevOrder.items)) {
+      const deltaSign =
+        prevOrder.status !== "cancelled" && nextStatus === "cancelled"
+          ? 1
+          : prevOrder.status === "cancelled" && nextStatus !== "cancelled"
+          ? -1
+          : 0;
+      if (deltaSign !== 0) {
+        const batch = writeBatch(db);
+        for (const item of prevOrder.items) {
+          const prodRef = doc(db, "products", String(item.product_id));
+          const prodSnap = await getDoc(prodRef);
+          if (prodSnap.exists()) {
+            const curStock = Number(prodSnap.data()?.stock ?? 0);
+            const nextStock = Math.max(0, curStock + deltaSign * Number(item.quantity || 1));
+            batch.update(prodRef, { stock: nextStock });
+          }
+        }
+        await batch.commit();
+      }
+    }
+
     const snap = await getDoc(refDoc);
     return snap.data() as T;
   }
@@ -510,10 +554,38 @@ export async function handleFirebaseRequest<T>(
     const validOrders = allOrders.filter((o) => o.status !== "cancelled");
     const revenue = validOrders.reduce((a, o) => a + o.total_uzs, 0);
 
+    const normPhone = (p?: string | null) => {
+      const digits = String(p || "").replace(/\D/g, "");
+      return digits.length >= 9 ? digits.slice(-9) : "";
+    };
+
     const ordersByTg = new Map<number, number>();
+    const ordersByPhone = new Map<string, number>();
+    const revenueByDate = new Map<string, { revenue: number; count: number }>();
+    const soldMap = new Map<number, { sold: number; rev: number }>();
+
     for (const o of allOrders) {
       if (o.user_telegram_id) {
         ordersByTg.set(o.user_telegram_id, (ordersByTg.get(o.user_telegram_id) || 0) + 1);
+      }
+      const ph = normPhone(o.customer_phone);
+      if (ph) {
+        ordersByPhone.set(ph, (ordersByPhone.get(ph) || 0) + 1);
+      }
+    }
+
+    for (const o of validOrders) {
+      const dateIso = o.created_at ? String(o.created_at).slice(0, 10) : todayIso;
+      const curDay = revenueByDate.get(dateIso) || { revenue: 0, count: 0 };
+      curDay.revenue += Number(o.total_uzs || 0);
+      curDay.count += 1;
+      revenueByDate.set(dateIso, curDay);
+
+      for (const it of o.items || []) {
+        const curProd = soldMap.get(it.product_id) || { sold: 0, rev: 0 };
+        curProd.sold += Number(it.quantity || 0);
+        curProd.rev += Number(it.line_total_uzs || 0);
+        soldMap.set(it.product_id, curProd);
       }
     }
 
@@ -526,6 +598,26 @@ export async function handleFirebaseRequest<T>(
         if (u.first_seen_at && String(u.first_seen_at).startsWith(todayIso)) {
           newUsersToday += 1;
         }
+
+        // Compute true most-visited section for this user if section_counts exists
+        let favSection: string | null = u.favorite_section || null;
+        if (u.section_counts && typeof u.section_counts === "object") {
+          let bestKey = favSection;
+          let bestCount = -1;
+          for (const [k, v] of Object.entries(u.section_counts as Record<string, unknown>)) {
+            const num = Number(v || 0);
+            if (SECTION_LABELS[k] && num > bestCount) {
+              bestCount = num;
+              bestKey = k;
+            }
+          }
+          favSection = bestKey;
+        }
+
+        const tgOrders = ordersByTg.get(Number(u.telegram_id)) || 0;
+        const phKey = normPhone(u.phone_number);
+        const phOrders = phKey ? ordersByPhone.get(phKey) || 0 : 0;
+
         return {
           id: Number(u.telegram_id || u.id || idx + 1),
           name: String(u.name || "Aziz ona"),
@@ -533,10 +625,10 @@ export async function handleFirebaseRequest<T>(
           phone_number: u.phone_number || null,
           is_phone_verified: Boolean(u.is_phone_verified),
           segment: u.segment || null,
-          favorite_section: u.favorite_section || null,
+          favorite_section: favSection,
           status: (isActive ? "active" : "inactive") as "active" | "inactive",
           visits_count: Math.max(1, Number(u.visits_count || 1)),
-          orders_count: ordersByTg.get(Number(u.telegram_id)) || 0,
+          orders_count: Math.max(tgOrders, phOrders),
           last_active_at: u.last_active_at || new Date(now).toISOString(),
           first_seen_at: u.first_seen_at || null,
         };
@@ -556,6 +648,33 @@ export async function handleFirebaseRequest<T>(
       const iso = dt.toISOString().slice(0, 10);
       return { label: dayNames[dt.getDay()], visits: visitsByDate.get(iso) || 0 };
     });
+
+    const weeklyRevenue: DailyRevenuePoint[] = Array.from({ length: 7 }, (_, idx) => {
+      const dt = new Date(now - (6 - idx) * 24 * 3600 * 1000);
+      const iso = dt.toISOString().slice(0, 10);
+      const dayStat = revenueByDate.get(iso) || { revenue: 0, count: 0 };
+      return {
+        label: dayNames[dt.getDay()],
+        revenue_uzs: dayStat.revenue,
+        orders_count: dayStat.count,
+      };
+    });
+
+    const realTopProducts: AdminTopProduct[] = prods
+      .map((p) => {
+        const s = soldMap.get(p.id) || { sold: 0, rev: 0 };
+        return {
+          id: p.id,
+          title: p.title,
+          image_url: p.image_url,
+          stock: p.stock,
+          sold_count: s.sold,
+          revenue_uzs: s.rev,
+        };
+      })
+      .filter((tp) => tp.sold_count > 0)
+      .sort((a, b) => b.revenue_uzs - a.revenue_uzs)
+      .slice(0, 4);
 
     const usageMap = new Map<string, number>();
     usageSnap.docs.forEach((d) => {
@@ -603,6 +722,8 @@ export async function handleFirebaseRequest<T>(
       revenue_uzs: revenue,
       avg_order_uzs: validOrders.length ? Math.round(revenue / validOrders.length) : 0,
       weekly_visits: weeklyVisits,
+      weekly_revenue: weeklyRevenue,
+      top_products: realTopProducts,
       feature_usage: featureUsage,
       users_list: usersList,
     };

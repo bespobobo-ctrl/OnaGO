@@ -204,6 +204,12 @@ export interface DailyVisitPoint {
   visits: number;
 }
 
+export interface DailyRevenuePoint {
+  label: string;
+  revenue_uzs: number;
+  orders_count: number;
+}
+
 export interface FeatureUsageStat {
   key: string;
   label: string;
@@ -239,6 +245,7 @@ export interface AdminStats {
   pending_news_count: number;
   backups_count: number;
   weekly_visits: DailyVisitPoint[];
+  weekly_revenue?: DailyRevenuePoint[];
   feature_usage?: FeatureUsageStat[];
   top_products?: AdminTopProduct[];
   users_list: AdminUserRow[];
