@@ -142,3 +142,38 @@ def test_password_auth_and_phone_verification():
         assert prof.json()["first_name"] == "Gulnora"
         assert prof.json()["username"] == "gulnora_ona"
         assert prof.json()["photo_url"].startswith("https://")
+
+
+def test_admin_category_crud_and_reorder():
+    with TestClient(app) as client:
+        token = client.post(
+            "/api/auth/admin-login", json={"login": "OnaAdmin", "password": "4567Ona"}
+        ).json()["admin_token"]
+        h = {"X-Admin-Token": token}
+
+        denied = client.post("/api/admin/categories", json={"name": "Test"})
+        assert denied.status_code == 403
+
+        created = client.post(
+            "/api/admin/categories",
+            json={"name": "Qishki kiyimlar", "icon": "❄️", "description": "Issiq kiyimlar"},
+            headers=h,
+        )
+        assert created.status_code == 200
+        cid = created.json()["id"]
+
+        upd = client.patch(f"/api/admin/categories/{cid}", json={"name": "Qishki to'plam"}, headers=h)
+        assert upd.status_code == 200
+        assert upd.json()["name"] == "Qishki to'plam"
+
+        ids = [c["id"] for c in client.get("/api/shop/categories").json()]
+        reordered = client.post(
+            "/api/admin/categories/reorder",
+            json={"ordered_ids": [cid] + [i for i in ids if i != cid]},
+            headers=h,
+        ).json()
+        assert reordered[0]["id"] == cid
+
+        dele = client.delete(f"/api/admin/categories/{cid}", headers=h)
+        assert dele.status_code == 200
+        assert dele.json()["deleted"] is True

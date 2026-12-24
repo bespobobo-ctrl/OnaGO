@@ -273,3 +273,19 @@ class BackupLogOut(BaseModel):
     created_at: datetime
 
     model_config = {"from_attributes": True}
+
+
+class CategoryCreate(BaseModel):
+    name: str = Field(..., min_length=2, max_length=128)
+    icon: str = Field(default="🛍️", max_length=32)
+    description: str = Field(default="", max_length=255)
+
+
+class CategoryUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=128)
+    icon: str | None = Field(default=None, max_length=32)
+    description: str | None = Field(default=None, max_length=255)
+
+
+class CategoryReorderIn(BaseModel):
+    ordered_ids: list[int]

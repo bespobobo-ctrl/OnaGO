@@ -2,14 +2,18 @@ from datetime import datetime, timedelta, timezone
 import json
 import re
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from ..database import get_db
-from ..models import AINews, Article, BackupLog, DailyVisit, Order, Product, User
+from ..models import AINews, Article, BackupLog, Category, DailyVisit, Order, Product, User
 from ..schemas import (
     AINewsOut,
     BackupLogOut,
+    CategoryCreate,
+    CategoryOut,
+    CategoryReorderIn,
+    CategoryUpdate,
     OrderOut,
     OrderStatusUpdate,
     ProductCreate,
@@ -194,6 +198,110 @@ def create_product(
     db.commit()
     db.refresh(product)
     return serialize_product(product, set())
+
+
+@router.post("/categories", response_model=CategoryOut)
+def create_category(
+    payload: CategoryCreate,
+    _: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    base = re.sub(r"[^a-z0-9]+", "-", payload.name.lower()).strip("-") or "toifa"
+    slug = base
+    i = 2
+    while db.query(Category).filter(Category.slug == slug).first():
+        slug = f"{base}-{i}"
+        i += 1
+    max_order = max([c.sort_order or 0 for c in db.query(Category).all()] or [0])
+    cat = Category(
+        slug=slug,
+        name=payload.name.strip(),
+        icon=(payload.icon or "🛍️").strip() or "🛍️",
+        description=payload.description.strip(),
+        sort_order=max_order + 1,
+    )
+    db.add(cat)
+    db.commit()
+    db.refresh(cat)
+    return cat
+
+
+@router.post("/categories/reorder", response_model=list[CategoryOut])
+def reorder_categories(
+    payload: CategoryReorderIn,
+    _: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    cats = {c.id: c for c in db.query(Category).all()}
+    for idx, cid in enumerate(payload.ordered_ids):
+        if cid in cats:
+            cats[cid].sort_order = idx + 1
+    db.commit()
+    return db.query(Category).order_by(Category.sort_order.asc()).all()
+
+
+@router.patch("/categories/{category_id}", response_model=CategoryOut)
+def update_category(
+    category_id: int,
+    payload: CategoryUpdate,
+    _: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    cat = db.query(Category).filter(Category.id == category_id).first()
+    if not cat:
+        raise HTTPException(status_code=404, detail="Kategoriya topilmadi")
+    if payload.name is not None:
+        cat.name = payload.name.strip()
+    if payload.icon is not None and payload.icon.strip():
+        cat.icon = payload.icon.strip()
+    if payload.description is not None:
+        cat.description = payload.description.strip()
+    db.commit()
+    db.refresh(cat)
+    return cat
+
+
+@router.delete("/categories/{category_id}")
+def delete_category(
+    category_id: int,
+    move_to: int | None = Query(default=None),
+    _: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    cat = db.query(Category).filter(Category.id == category_id).first()
+    if not cat:
+        raise HTTPException(status_code=404, detail="Kategoriya topilmadi")
+    remaining = (
+        db.query(Category)
+        .filter(Category.id != category_id)
+        .order_by(Category.sort_order.asc())
+        .all()
+    )
+    if not remaining:
+        raise HTTPException(status_code=400, detail="Oxirgi kategoriyani o'chirib bo'lmaydi")
+
+    active_count = (
+        db.query(Product)
+        .filter(Product.category_id == category_id, Product.is_active.is_(True))
+        .count()
+    )
+    if active_count and move_to is None:
+        raise HTTPException(
+            status_code=400,
+            detail="Avval mahsulotlar ko'chiriladigan kategoriyani tanlang",
+        )
+    target_id = move_to if move_to is not None else remaining[0].id
+    if not any(c.id == target_id for c in remaining):
+        raise HTTPException(status_code=400, detail="Ko'chirish uchun noto'g'ri kategoriya")
+
+    moved = (
+        db.query(Product)
+        .filter(Product.category_id == category_id)
+        .update({Product.category_id: target_id}, synchronize_session=False)
+    )
+    db.delete(cat)
+    db.commit()
+    return {"deleted": True, "id": category_id, "moved_to": target_id, "moved_products": moved}
 
 
 @router.patch("/products/{product_id}", response_model=ProductOut)

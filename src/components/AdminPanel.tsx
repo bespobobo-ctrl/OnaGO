@@ -40,6 +40,7 @@ import {
   Clock,
   MapPin,
   CreditCard,
+  Layers,
 } from "lucide-react";
 import { AdminStats, AINews, BackupLog, Category, Order, Product } from "@/lib/types";
 import { apiRequest, formatUZS } from "@/lib/api";
@@ -226,6 +227,18 @@ export function AdminPanel({
   const [imageUrl, setImageUrl] = useState("");
   const [uploadingImg, setUploadingImg] = useState(false);
 
+  // Category Studio state
+  const [cats, setCats] = useState<Category[]>(categories);
+  const [catManagerOpen, setCatManagerOpen] = useState(false);
+  const [catFormOpen, setCatFormOpen] = useState(false);
+  const [catEditId, setCatEditId] = useState<number | null>(null);
+  const [catName, setCatName] = useState("");
+  const [catIcon, setCatIcon] = useState("🛍️");
+  const [catDesc, setCatDesc] = useState("");
+  const [catError, setCatError] = useState("");
+  const [catDeleteId, setCatDeleteId] = useState<number | null>(null);
+  const [catMoveTo, setCatMoveTo] = useState<number | null>(null);
+
   const flashNotice = (msg: string) => {
     setNotice(msg);
     setTimeout(() => setNotice(""), 3200);
@@ -234,18 +247,20 @@ export function AdminPanel({
   const loadAdmin = useCallback(async () => {
     try {
       setLoadError("");
-      const [st, prods, ords, nws, bks] = await Promise.all([
+      const [st, prods, ords, nws, bks, cts] = await Promise.all([
         apiRequest<AdminStats>("/api/admin/stats"),
         apiRequest<Product[]>("/api/shop/products"),
         apiRequest<Order[]>("/api/admin/orders"),
         apiRequest<AINews[]>("/api/admin/news"),
         apiRequest<BackupLog[]>("/api/admin/backups"),
+        apiRequest<Category[]>("/api/shop/categories"),
       ]);
       setStats(st);
       setProducts(prods);
       setOrders(ords);
       setNewsList(nws);
       setBackups(bks);
+      if (Array.isArray(cts) && cts.length > 0) setCats(cts);
       setRewardOrders(loadSnowflakeWallet().rewardOrders);
       setCommunityPosts(loadCommunityState().posts);
     } catch (err) {
@@ -345,7 +360,7 @@ export function AdminPanel({
     setPrice("");
     setOldPrice("");
     setStock("25");
-    setCatId(categories[0]?.id || 1);
+    setCatId(cats[0]?.id || 1);
     setTargetSegments([]);
     setDesc("");
     setIsFeatured(true);
@@ -588,6 +603,126 @@ export function AdminPanel({
     setCommunityPosts(next.posts);
     setConfirmPostDeleteId(null);
     flashNotice("Post o‘chirildi.");
+  };
+
+  // ================= CATEGORY STUDIO ACTIONS =================
+  const catCounts = useMemo(() => {
+    const map: Record<number, number> = {};
+    for (const p of products) map[p.category_id] = (map[p.category_id] || 0) + 1;
+    return map;
+  }, [products]);
+
+  const openCatCreate = () => {
+    hapticSelect();
+    setCatEditId(null);
+    setCatName("");
+    setCatIcon("🛍️");
+    setCatDesc("");
+    setCatError("");
+    setCatDeleteId(null);
+    setCatFormOpen(true);
+  };
+
+  const openCatEdit = (c: Category) => {
+    hapticSelect();
+    setCatEditId(c.id);
+    setCatName(c.name);
+    setCatIcon(c.icon || "🛍️");
+    setCatDesc(c.description || "");
+    setCatError("");
+    setCatDeleteId(null);
+    setCatFormOpen(true);
+  };
+
+  const saveCategory = async () => {
+    setCatError("");
+    const name = catName.trim();
+    if (name.length < 2) {
+      setCatError("Kategoriya nomini kiriting (kamida 2 harf).");
+      hapticNotify("error");
+      return;
+    }
+    if (cats.some((c) => c.name.toLowerCase() === name.toLowerCase() && c.id !== catEditId)) {
+      setCatError("Bunday nomli kategoriya allaqachon mavjud.");
+      hapticNotify("error");
+      return;
+    }
+    setBusy(true);
+    try {
+      const payload = { name, icon: catIcon || "🛍️", description: catDesc.trim() };
+      if (catEditId) {
+        await apiRequest(`/api/admin/categories/${catEditId}`, {
+          method: "PATCH",
+          body: JSON.stringify(payload),
+        });
+        flashNotice("Kategoriya yangilandi!");
+      } else {
+        await apiRequest("/api/admin/categories", {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
+        flashNotice("Yangi kategoriya qo‘shildi!");
+      }
+      hapticNotify("success");
+      setCatFormOpen(false);
+      setCatEditId(null);
+      await loadAdmin();
+      await onDataChanged();
+    } catch (err) {
+      setCatError(err instanceof Error ? err.message : "Saqlashda xatolik yuz berdi.");
+      hapticNotify("error");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const moveCategory = async (index: number, dir: -1 | 1) => {
+    const target = index + dir;
+    if (target < 0 || target >= cats.length) return;
+    hapticImpact("light");
+    const next = [...cats];
+    [next[index], next[target]] = [next[target], next[index]];
+    setCats(next);
+    try {
+      await apiRequest("/api/admin/categories/reorder", {
+        method: "POST",
+        body: JSON.stringify({ ordered_ids: next.map((c) => c.id) }),
+      });
+      await onDataChanged();
+    } catch {
+      await loadAdmin();
+    }
+  };
+
+  const deleteCategory = async (id: number) => {
+    setCatError("");
+    const count = catCounts[id] || 0;
+    if (count > 0 && !catMoveTo) {
+      setCatError("Avval mahsulotlar ko‘chiriladigan kategoriyani tanlang.");
+      hapticNotify("error");
+      return;
+    }
+    setBusy(true);
+    try {
+      const qs = count > 0 ? `?move_to=${catMoveTo}` : "";
+      await apiRequest(`/api/admin/categories/${id}${qs}`, { method: "DELETE" });
+      hapticNotify("success");
+      flashNotice(
+        count > 0
+          ? `Kategoriya o‘chirildi, ${count} ta mahsulot ko‘chirildi.`
+          : "Kategoriya o‘chirildi."
+      );
+      if (catFilter === id) setCatFilter(null);
+      setCatDeleteId(null);
+      setCatMoveTo(null);
+      await loadAdmin();
+      await onDataChanged();
+    } catch (err) {
+      setCatError(err instanceof Error ? err.message : "O‘chirishda xatolik yuz berdi.");
+      hapticNotify("error");
+    } finally {
+      setBusy(false);
+    }
   };
 
   const pendingOrdersBadge =
@@ -1012,6 +1147,53 @@ export function AdminPanel({
             </button>
           </div>
 
+          {/* CATEGORIES QUICK STRIP + MANAGER ENTRY */}
+          <div className="card-surface rounded-[26px] p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <div className="flex h-9 w-9 items-center justify-center rounded-2xl soft-surface text-[var(--app-primary)]">
+                  <Layers className="w-4 h-4" />
+                </div>
+                <div>
+                  <div className="text-[13px] font-extrabold">Kategoriyalar ({cats.length})</div>
+                  <div className="text-[11px] text-[var(--app-muted)]">
+                    Qo‘shish, nomini o‘zgartirish va tartiblash
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  hapticSelect();
+                  setCatFormOpen(false);
+                  setCatDeleteId(null);
+                  setCatError("");
+                  setCatManagerOpen(true);
+                }}
+                className="shrink-0 inline-flex items-center gap-1 rounded-full ink-button px-3.5 py-2 text-xs font-extrabold active:scale-95 transition"
+              >
+                <Pencil className="w-3.5 h-3.5" />
+                <span>Boshqarish</span>
+              </button>
+            </div>
+            <div className="flex gap-2 overflow-x-auto no-scrollbar">
+              {cats.map((c) => (
+                <div
+                  key={c.id}
+                  className="shrink-0 flex items-center gap-1.5 rounded-2xl soft-surface px-3 py-2"
+                >
+                  <span className="text-base leading-none">{c.icon}</span>
+                  <div>
+                    <div className="text-[11px] font-extrabold whitespace-nowrap">{c.name}</div>
+                    <div className="text-[9.5px] text-[var(--app-muted)]">
+                      {catCounts[c.id] || 0} ta tovar
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
           {/* SEARCH & CLEAN FILTERS */}
           <div className="space-y-2.5">
             <div className="relative auth-input-glass rounded-2xl">
@@ -1068,7 +1250,7 @@ export function AdminPanel({
               >
                 Barcha bo‘limlar
               </button>
-              {categories.map((c) => (
+              {cats.map((c) => (
                 <button
                   key={c.id}
                   type="button"
@@ -1749,6 +1931,292 @@ export function AdminPanel({
       )}
 
       {/* ===================================================================== */}
+      {/* ===================================================================== */}
+      {/* CATEGORY STUDIO MODAL (CREATE / RENAME / ICON / REORDER / SAFE DELETE) */}
+      {/* ===================================================================== */}
+      <AnimatePresence>
+        {catManagerOpen && (
+          <div className="fixed inset-0 z-[55] flex items-end justify-center bg-black/65 backdrop-blur-sm p-2.5">
+            <motion.div
+              initial={{ y: 48, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              exit={{ y: 48, opacity: 0 }}
+              className="w-full max-w-md max-h-[92vh] overflow-y-auto auth-glass-shell winter-card-frost rounded-[32px] p-5 space-y-4"
+            >
+              <div className="flex items-center justify-between">
+                <div>
+                  <div className="text-[10.5px] font-extrabold uppercase tracking-wider text-[var(--app-primary)]">
+                    Kategoriyalar studiyasi
+                  </div>
+                  <h2 className="text-lg font-extrabold">Do‘kon bo‘limlari</h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCatManagerOpen(false);
+                    setCatFormOpen(false);
+                    setCatDeleteId(null);
+                  }}
+                  aria-label="Yopish"
+                  className="flex h-9 w-9 items-center justify-center rounded-full soft-surface"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* CREATE / EDIT FORM WITH LIVE PREVIEW */}
+              {catFormOpen ? (
+                <div className="card-surface rounded-[24px] p-4 space-y-3">
+                  <div className="text-xs font-extrabold">
+                    {catEditId ? "Kategoriyani tahrirlash" : "Yangi kategoriya qo‘shish"}
+                  </div>
+
+                  {/* Live preview chip as shoppers will see it */}
+                  <div className="flex items-center gap-3 rounded-2xl soft-surface p-3">
+                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl blossom-hero text-2xl shadow-md">
+                      {catIcon || "🛍️"}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-[13px] font-extrabold truncate">
+                        {catName.trim() || "Kategoriya nomi"}
+                      </div>
+                      <div className="text-[11px] text-[var(--app-muted)] truncate">
+                        {catDesc.trim() || "Qisqa tavsif do‘konda shu yerda ko‘rinadi"}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-bold text-[var(--app-muted)]">
+                      Kategoriya nomi *
+                    </label>
+                    <input
+                      value={catName}
+                      onChange={(e) => setCatName(e.target.value)}
+                      placeholder="Masalan: Qishki kiyimlar"
+                      className="w-full auth-input-glass rounded-2xl px-3.5 py-3 text-[13px] font-semibold outline-none"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-bold text-[var(--app-muted)]">
+                      Qisqa tavsif (ixtiyoriy)
+                    </label>
+                    <input
+                      value={catDesc}
+                      onChange={(e) => setCatDesc(e.target.value)}
+                      placeholder="Masalan: Issiq va yumshoq mavsumiy kiyimlar"
+                      className="w-full auth-input-glass rounded-2xl px-3.5 py-2.5 text-xs outline-none"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-[11px] font-bold text-[var(--app-muted)]">Belgisi</label>
+                    <div className="grid grid-cols-9 gap-1.5">
+                      {[
+                        "👶", "🧸", "🧴", "🌷", "🤰", "🏡", "📚", "🍼", "👗",
+                        "🎀", "🛁", "🍎", "🧣", "🎁", "🧶", "🛍️", "✨", "❄️",
+                      ].map((ic) => (
+                        <button
+                          key={ic}
+                          type="button"
+                          onClick={() => {
+                            hapticSelect();
+                            setCatIcon(ic);
+                          }}
+                          className={`flex aspect-square items-center justify-center rounded-xl text-lg transition ${
+                            catIcon === ic
+                              ? "bg-[var(--app-primary)]/25 ring-2 ring-[var(--app-primary)]"
+                              : "soft-surface"
+                          }`}
+                        >
+                          {ic}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {catError && (
+                    <div className="rounded-xl bg-red-500/14 px-3 py-2 text-[11px] font-bold text-red-400">
+                      {catError}
+                    </div>
+                  )}
+
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCatFormOpen(false);
+                        setCatEditId(null);
+                        setCatError("");
+                      }}
+                      className="flex-1 rounded-full soft-surface py-3 text-xs font-extrabold text-[var(--app-muted)]"
+                    >
+                      Bekor qilish
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={saveCategory}
+                      className="flex-[1.6] rounded-full blossom-hero specular-rim py-3 text-xs font-extrabold text-white active:scale-95 transition disabled:opacity-60"
+                    >
+                      {busy ? "Saqlanmoqda..." : catEditId ? "O‘zgarishlarni saqlash" : "Kategoriyani qo‘shish"}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={openCatCreate}
+                  className="w-full flex items-center justify-center gap-2 rounded-full blossom-hero specular-rim py-3.5 text-[13px] font-extrabold text-white shadow-lg active:scale-[0.98] transition"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Yangi kategoriya qo‘shish</span>
+                </button>
+              )}
+
+              {!catFormOpen && catError && (
+                <div className="rounded-xl bg-red-500/14 px-3 py-2 text-[11px] font-bold text-red-400">
+                  {catError}
+                </div>
+              )}
+
+              {/* CATEGORY LIST WITH REORDER / EDIT / SAFE DELETE */}
+              <div className="space-y-2.5">
+                <div className="text-[11px] font-bold text-[var(--app-muted)]">
+                  Do‘konda shu tartibda ko‘rinadi — ↑ ↓ tugmalari bilan joyini o‘zgartiring
+                </div>
+
+                {cats.map((c, idx) => {
+                  const count = catCounts[c.id] || 0;
+                  const deleting = catDeleteId === c.id;
+                  const others = cats.filter((o) => o.id !== c.id);
+                  return (
+                    <div key={c.id} className="card-surface rounded-[22px] p-3 space-y-2.5">
+                      <div className="flex items-center gap-2.5">
+                        <div className="flex flex-col gap-0.5 shrink-0">
+                          <button
+                            type="button"
+                            disabled={idx === 0}
+                            onClick={() => moveCategory(idx, -1)}
+                            aria-label="Yuqoriga"
+                            className="flex h-6 w-6 items-center justify-center rounded-lg soft-surface disabled:opacity-30"
+                          >
+                            <ChevronUp className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === cats.length - 1}
+                            onClick={() => moveCategory(idx, 1)}
+                            aria-label="Pastga"
+                            className="flex h-6 w-6 items-center justify-center rounded-lg soft-surface disabled:opacity-30"
+                          >
+                            <ChevronDown className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+
+                        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl soft-surface text-xl">
+                          {c.icon}
+                        </div>
+
+                        <div className="min-w-0 flex-1">
+                          <div className="text-[13px] font-extrabold truncate">{c.name}</div>
+                          <div className="text-[10.5px] text-[var(--app-muted)] truncate">
+                            {count} ta mahsulot{c.description ? ` • ${c.description}` : ""}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => openCatEdit(c)}
+                            aria-label="Tahrirlash"
+                            className="flex h-8 w-8 items-center justify-center rounded-full soft-surface text-[var(--app-primary)]"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={cats.length <= 1}
+                            onClick={() => {
+                              hapticSelect();
+                              setCatError("");
+                              setCatMoveTo(null);
+                              setCatDeleteId(deleting ? null : c.id);
+                            }}
+                            aria-label="O‘chirish"
+                            className="flex h-8 w-8 items-center justify-center rounded-full bg-red-500/12 text-red-400 disabled:opacity-30"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* SAFE DELETE WITH PRODUCT MIGRATION */}
+                      {deleting && (
+                        <div className="rounded-2xl bg-red-500/10 border border-red-500/20 p-3 space-y-2.5 text-xs">
+                          {count > 0 ? (
+                            <>
+                              <div className="font-bold text-red-400">
+                                Bu bo‘limda {count} ta mahsulot bor. Ularni qaysi bo‘limga ko‘chiramiz?
+                              </div>
+                              <div className="flex flex-wrap gap-1.5">
+                                {others.map((o) => (
+                                  <button
+                                    key={o.id}
+                                    type="button"
+                                    onClick={() => {
+                                      hapticSelect();
+                                      setCatMoveTo(o.id);
+                                    }}
+                                    className={`rounded-full px-3 py-1.5 text-[11px] font-bold transition ${
+                                      catMoveTo === o.id
+                                        ? "bg-[var(--app-ink)] text-[var(--app-ink-contrast)]"
+                                        : "card-surface text-[var(--app-muted)]"
+                                    }`}
+                                  >
+                                    {o.icon} {o.name}
+                                  </button>
+                                ))}
+                              </div>
+                            </>
+                          ) : (
+                            <div className="font-bold text-red-400">
+                              Bo‘lim bo‘sh. Rostdan o‘chirilsinmi?
+                            </div>
+                          )}
+
+                          <div className="flex gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCatDeleteId(null);
+                                setCatMoveTo(null);
+                              }}
+                              className="flex-1 rounded-full card-surface py-2 text-[11px] font-bold"
+                            >
+                              Bekor
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy || (count > 0 && !catMoveTo)}
+                              onClick={() => deleteCategory(c.id)}
+                              className="flex-[1.5] rounded-full bg-red-500 py-2 text-[11px] font-extrabold text-white disabled:opacity-40"
+                            >
+                              {count > 0 ? "Ko‘chirib o‘chirish" : "Ha, o‘chirish"}
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
       {/* DEDICATED PRODUCT PLACEMENT STUDIO MODAL (STEP-BY-STEP + LIVE PREVIEW)*/}
       {/* ===================================================================== */}
       <AnimatePresence>
@@ -1876,9 +2344,22 @@ export function AdminPanel({
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="text-xs font-extrabold">Qaysi bo‘limga kiradi?</label>
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-extrabold">Qaysi bo‘limga kiradi?</label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCatManagerOpen(true);
+                          openCatCreate();
+                        }}
+                        className="inline-flex items-center gap-1 text-[11px] font-extrabold text-[var(--app-primary)]"
+                      >
+                        <Plus className="w-3 h-3" />
+                        <span>Yangi kategoriya</span>
+                      </button>
+                    </div>
                     <div className="flex flex-wrap gap-1.5">
-                      {categories.map((c) => (
+                      {cats.map((c) => (
                         <button
                           key={c.id}
                           type="button"

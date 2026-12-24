@@ -398,6 +398,7 @@ interface LocalState {
   cart: Record<number, number>;
   orders: Order[];
   adminOrders?: Order[];
+  categories?: Category[];
   chat: AIChatMessage[];
   budget: BudgetEntry[];
   news: AINews[];
@@ -519,6 +520,9 @@ function loadState(): LocalState {
         if (!Array.isArray(parsed.adminOrders)) {
           parsed.adminOrders = INITIAL_ADMIN_ORDERS;
         }
+        if (!Array.isArray(parsed.categories) || parsed.categories.length === 0) {
+          parsed.categories = CATEGORIES;
+        }
         return parsed;
       } catch {
         // reset
@@ -549,6 +553,7 @@ function loadState(): LocalState {
     cart: {},
     orders: [],
     adminOrders: INITIAL_ADMIN_ORDERS,
+    categories: CATEGORIES,
     chat: [],
     budget: [],
     news: INITIAL_NEWS,
@@ -746,7 +751,7 @@ export async function handleStandaloneRequest<T>(path: string, options: RequestI
 
   if (path === "/api/content/articles") return INITIAL_ARTICLES as T;
   if (path === "/api/content/dev-calendar") return DEV_CALENDAR as T;
-  if (path === "/api/shop/categories") return CATEGORIES as T;
+  if (path === "/api/shop/categories") return (state.categories || CATEGORIES) as T;
   if (path.startsWith("/api/shop/products")) return state.products as T;
   if (path === "/api/shop/cart" && method === "GET") return getCartSummary(state) as T;
 
@@ -1066,7 +1071,9 @@ export async function handleStandaloneRequest<T>(path: string, options: RequestI
     const prod: Product = {
       id: Date.now(),
       category_id: Number(body.category_id),
-      category_name: CATEGORIES.find((c) => c.id === Number(body.category_id))?.name || "Do'kon",
+      category_name:
+        (state.categories || CATEGORIES).find((c) => c.id === Number(body.category_id))?.name ||
+        "Do'kon",
       title: String(body.title).trim(),
       slug: `prod-${Date.now()}`,
       description: String(body.description).trim(),
@@ -1095,7 +1102,9 @@ export async function handleStandaloneRequest<T>(path: string, options: RequestI
     if (prod) {
       if (typeof body.category_id === "number") {
         prod.category_id = body.category_id;
-        prod.category_name = CATEGORIES.find((c) => c.id === body.category_id)?.name || prod.category_name;
+        prod.category_name =
+          (state.categories || CATEGORIES).find((c) => c.id === body.category_id)?.name ||
+          prod.category_name;
       }
       if (typeof body.title === "string" && body.title.trim()) prod.title = body.title.trim();
       if (typeof body.description === "string" && body.description.trim()) {
@@ -1128,6 +1137,71 @@ export async function handleStandaloneRequest<T>(path: string, options: RequestI
     state.products = state.products.filter((p) => p.id !== id);
     saveState(state);
     return { deleted: true, id } as T;
+  }
+
+  if (path === "/api/admin/categories" && method === "POST") {
+    const cats = state.categories || CATEGORIES;
+    const name = String(body.name || "").trim();
+    if (name.length < 2) throw new Error("Kategoriya nomi kamida 2 harf bo‘lishi kerak.");
+    const newCat: Category = {
+      id: Date.now(),
+      slug: `toifa-${Date.now()}`,
+      name,
+      icon: String(body.icon || "🛍️").trim() || "🛍️",
+      description: String(body.description || "").trim(),
+    };
+    state.categories = [...cats, newCat];
+    saveState(state);
+    return newCat as T;
+  }
+
+  if (path === "/api/admin/categories/reorder" && method === "POST") {
+    const cats = state.categories || CATEGORIES;
+    const order: number[] = Array.isArray(body.ordered_ids) ? body.ordered_ids : [];
+    const sorted = [...cats].sort((a, b) => {
+      const ia = order.indexOf(a.id);
+      const ib = order.indexOf(b.id);
+      return (ia === -1 ? 999 : ia) - (ib === -1 ? 999 : ib);
+    });
+    state.categories = sorted;
+    saveState(state);
+    return sorted as T;
+  }
+
+  if (path.startsWith("/api/admin/categories/") && method === "PATCH") {
+    const id = Number(path.split("?")[0].split("/").pop());
+    const cats = state.categories || CATEGORIES;
+    const cat = cats.find((c) => c.id === id);
+    if (!cat) throw new Error("Kategoriya topilmadi.");
+    if (typeof body.name === "string" && body.name.trim().length >= 2) cat.name = body.name.trim();
+    if (typeof body.icon === "string" && body.icon.trim()) cat.icon = body.icon.trim();
+    if (typeof body.description === "string") cat.description = body.description.trim();
+    state.categories = cats;
+    state.products = state.products.map((p) =>
+      p.category_id === id ? { ...p, category_name: cat.name } : p
+    );
+    saveState(state);
+    return cat as T;
+  }
+
+  if (path.startsWith("/api/admin/categories/") && method === "DELETE") {
+    const [basePath, qs] = path.split("?");
+    const id = Number(basePath.split("/").pop());
+    const moveRaw = new URLSearchParams(qs || "").get("move_to");
+    const cats = state.categories || CATEGORIES;
+    const remaining = cats.filter((c) => c.id !== id);
+    if (remaining.length === 0) throw new Error("Oxirgi kategoriyani o‘chirib bo‘lmaydi.");
+    const affected = state.products.filter((p) => p.category_id === id);
+    if (affected.length > 0 && !moveRaw) {
+      throw new Error("Avval mahsulotlar ko‘chiriladigan kategoriyani tanlang.");
+    }
+    const target = remaining.find((c) => c.id === Number(moveRaw)) || remaining[0];
+    state.products = state.products.map((p) =>
+      p.category_id === id ? { ...p, category_id: target.id, category_name: target.name } : p
+    );
+    state.categories = remaining;
+    saveState(state);
+    return { deleted: true, id, moved_to: target.id, moved_products: affected.length } as T;
   }
 
   if (path === "/api/admin/news") return state.news as T;
