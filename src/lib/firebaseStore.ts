@@ -293,6 +293,10 @@ export async function handleFirebaseRequest<T>(
   if (path === "/api/admin/products" && method === "POST") {
     const cats = await ensureSeededCategories();
     const price = Number(body.price_uzs);
+    const costPrice =
+      body.cost_price_uzs !== undefined && body.cost_price_uzs !== null && Number(body.cost_price_uzs) > 0
+        ? Number(body.cost_price_uzs)
+        : null;
     const oldPrice = body.old_price_uzs ? Number(body.old_price_uzs) : null;
     const discount =
       oldPrice && oldPrice > price ? Math.round(((oldPrice - price) / oldPrice) * 100) : 0;
@@ -306,6 +310,7 @@ export async function handleFirebaseRequest<T>(
       slug: `prod-${Date.now()}`,
       description: String(body.description).trim(),
       price_uzs: price,
+      cost_price_uzs: costPrice,
       old_price_uzs: oldPrice,
       discount_percent: discount,
       stock: Number(body.stock ?? 20),
@@ -334,6 +339,13 @@ export async function handleFirebaseRequest<T>(
 
     const nextPrice =
       typeof body.price_uzs === "number" && body.price_uzs > 0 ? body.price_uzs : prod.price_uzs;
+    let nextCostPrice = prod.cost_price_uzs ?? null;
+    if (body.cost_price_uzs !== undefined) {
+      nextCostPrice =
+        body.cost_price_uzs && Number(body.cost_price_uzs) > 0
+          ? Number(body.cost_price_uzs)
+          : null;
+    }
     let nextOldPrice = prod.old_price_uzs ?? null;
     if (body.old_price_uzs !== undefined) {
       nextOldPrice =
@@ -362,6 +374,7 @@ export async function handleFirebaseRequest<T>(
           ? body.description.trim()
           : prod.description,
       price_uzs: nextPrice,
+      cost_price_uzs: nextCostPrice,
       old_price_uzs: nextOldPrice,
       discount_percent: nextDiscount,
       stock: typeof body.stock === "number" ? Math.max(0, body.stock) : prod.stock,

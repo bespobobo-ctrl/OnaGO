@@ -45,11 +45,31 @@ import {
   Boxes,
   TrendingUp,
   Star,
+  Calculator,
+  Wallet,
+  Receipt,
+  FileSpreadsheet,
+  Coins,
 } from "lucide-react";
 import { AdminStats, AINews, BackupLog, Category, Order, Product } from "@/lib/types";
 import { apiRequest, formatUZS } from "@/lib/api";
 import { isFirebaseConfigured } from "@/lib/firebase";
 import { getSellerTelegramUsername, saveSellerTelegramUsername } from "@/lib/storeSettings";
+import {
+  AccountingExpense,
+  AccountingSettings,
+  addAccountingExpense,
+  downloadAccountingCsv,
+  EXPENSE_CATEGORIES,
+  ExpenseCategory,
+  fetchAccountingExpenses,
+  fetchAccountingSettings,
+  loadLocalAccountingSettings,
+  loadLocalExpenses,
+  removeAccountingExpense,
+  saveAccountingSettings,
+  TAX_REGIMES,
+} from "@/lib/accountingStore";
 import { hapticImpact, hapticNotify, hapticSelect } from "@/lib/telegram";
 import {
   loadSnowflakeWallet,
@@ -235,6 +255,7 @@ export function AdminPanel({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [title, setTitle] = useState("");
   const [price, setPrice] = useState("");
+  const [costPrice, setCostPrice] = useState("");
   const [oldPrice, setOldPrice] = useState("");
   const [stock, setStock] = useState("25");
   const [catId, setCatId] = useState<number>(categories[0]?.id || 1);
@@ -243,6 +264,18 @@ export function AdminPanel({
   const [isFeatured, setIsFeatured] = useState(true);
   const [imageUrl, setImageUrl] = useState("");
   const [uploadingImg, setUploadingImg] = useState(false);
+
+  // Accounting & Financial Analytics state
+  const [accPeriod, setAccPeriod] = useState<"today" | "7d" | "30d" | "all">("all");
+  const [accSettings, setAccSettings] = useState<AccountingSettings>(() =>
+    loadLocalAccountingSettings()
+  );
+  const [expenses, setExpenses] = useState<AccountingExpense[]>(() => loadLocalExpenses());
+  const [expFormOpen, setExpFormOpen] = useState(false);
+  const [expCategory, setExpCategory] = useState<ExpenseCategory>("ads");
+  const [expTitle, setExpTitle] = useState("");
+  const [expAmount, setExpAmount] = useState("");
+  const [inlineCostEdit, setInlineCostEdit] = useState<{ id: number; value: string } | null>(null);
 
   // Category Studio state
   const [cats, setCats] = useState<Category[]>(categories);
@@ -266,13 +299,15 @@ export function AdminPanel({
   const loadAdmin = useCallback(async () => {
     try {
       setLoadError("");
-      const [st, prods, ords, nws, bks, cts] = await Promise.all([
+      const [st, prods, ords, nws, bks, cts, accSet, accExp] = await Promise.all([
         apiRequest<AdminStats>("/api/admin/stats"),
         apiRequest<Product[]>("/api/shop/products"),
         apiRequest<Order[]>("/api/admin/orders"),
         apiRequest<AINews[]>("/api/admin/news"),
         apiRequest<BackupLog[]>("/api/admin/backups"),
         apiRequest<Category[]>("/api/shop/categories"),
+        fetchAccountingSettings(),
+        fetchAccountingExpenses(),
       ]);
       setStats(st);
       setProducts(prods);
@@ -280,6 +315,8 @@ export function AdminPanel({
       setNewsList(nws);
       setBackups(bks);
       if (Array.isArray(cts) && cts.length > 0) setCats(cts);
+      setAccSettings(accSet);
+      setExpenses(accExp);
       setRewardOrders(loadSnowflakeWallet().rewardOrders);
       setCommunityPosts(loadCommunityState().posts);
     } catch (err) {
@@ -363,6 +400,186 @@ export function AdminPanel({
     };
   }, [products, cats]);
 
+  const accountingData = useMemo(() => {
+    const now = Date.now();
+    const todayIso = new Date(now).toISOString().slice(0, 10);
+    const cutoffMs =
+      accPeriod === "today"
+        ? new Date(`${todayIso}T00:00:00`).getTime()
+        : accPeriod === "7d"
+        ? now - 7 * 24 * 3600 * 1000
+        : accPeriod === "30d"
+        ? now - 30 * 24 * 3600 * 1000
+        : 0;
+
+    const inPeriod = (iso?: string) => {
+      if (accPeriod === "all" || !iso) return true;
+      const ms = new Date(iso).getTime();
+      return Number.isFinite(ms) ? ms >= cutoffMs : true;
+    };
+
+    const prodMap = new Map<number, Product>();
+    products.forEach((p) => prodMap.set(p.id, p));
+
+    const getUnitCost = (p: Product | undefined, fallbackPrice: number) => {
+      if (p && typeof p.cost_price_uzs === "number" && p.cost_price_uzs > 0) {
+        return { cost: p.cost_price_uzs, exact: true };
+      }
+      const base = p ? p.price_uzs : fallbackPrice;
+      return {
+        cost: Math.round((base * accSettings.defaultCostRatio) / 100),
+        exact: false,
+      };
+    };
+
+    const periodOrders = orders.filter((o) => o.status !== "cancelled" && inPeriod(o.created_at));
+    const cancelledOrdersCount = orders.filter(
+      (o) => o.status === "cancelled" && inPeriod(o.created_at)
+    ).length;
+
+    let salesSubtotal = 0;
+    let deliveryRevenue = 0;
+    let discountsGiven = 0;
+    let grossRevenue = 0;
+    let cogs = 0;
+    let totalUnitsSold = 0;
+
+    const soldByProduct = new Map<number, { qty: number; rev: number; profit: number }>();
+    const paymentTotals = new Map<string, { amount: number; count: number }>();
+
+    for (const o of periodOrders) {
+      salesSubtotal += o.subtotal_uzs || 0;
+      deliveryRevenue += o.delivery_fee_uzs || 0;
+      discountsGiven += o.discount_uzs || 0;
+      grossRevenue += o.total_uzs || 0;
+
+      const pm = o.payment_method || "cash";
+      const curPm = paymentTotals.get(pm) || { amount: 0, count: 0 };
+      curPm.amount += o.total_uzs || 0;
+      curPm.count += 1;
+      paymentTotals.set(pm, curPm);
+
+      for (const it of o.items || []) {
+        const p = prodMap.get(it.product_id);
+        const { cost } = getUnitCost(p, it.unit_price_uzs);
+        const lineCogs = cost * it.quantity;
+        const lineRev = it.line_total_uzs || it.unit_price_uzs * it.quantity;
+        cogs += lineCogs;
+        totalUnitsSold += it.quantity;
+
+        const cur = soldByProduct.get(it.product_id) || { qty: 0, rev: 0, profit: 0 };
+        cur.qty += it.quantity;
+        cur.rev += lineRev;
+        cur.profit += lineRev - lineCogs;
+        soldByProduct.set(it.product_id, cur);
+      }
+    }
+
+    const periodExpenses = expenses.filter((e) => inPeriod(e.date_iso || e.created_at));
+    const totalExpenses = periodExpenses.reduce((a, e) => a + (e.amount_uzs || 0), 0);
+
+    const grossProfit = grossRevenue - cogs;
+    const grossMarginPct = grossRevenue > 0 ? Math.round((grossProfit / grossRevenue) * 100) : 0;
+
+    // Uzbekistan Tax Regime Calculation
+    let taxAmount = 0;
+    if (accSettings.taxRate === 4 || accSettings.taxRate === 12) {
+      taxAmount = Math.round((grossRevenue * accSettings.taxRate) / 100);
+    } else if (accSettings.taxRate === 15) {
+      const taxableProfit = Math.max(0, grossProfit - totalExpenses);
+      taxAmount = Math.round((taxableProfit * 15) / 100);
+    }
+
+    const netProfit = grossProfit - totalExpenses - taxAmount;
+    const netMarginPct = grossRevenue > 0 ? Math.round((netProfit / grossRevenue) * 100) : 0;
+
+    // Inventory Capital Valuation
+    let inventoryCostValue = 0;
+    let inventoryRetailValue = 0;
+    let exactCostCount = 0;
+
+    const skuRows = products
+      .map((p) => {
+        const { cost, exact } = getUnitCost(p, p.price_uzs);
+        if (exact) exactCostCount += 1;
+        const unitProfit = p.price_uzs - cost;
+        const marginPct = p.price_uzs > 0 ? Math.round((unitProfit / p.price_uzs) * 100) : 0;
+        const stockCapital = (p.stock || 0) * cost;
+        inventoryCostValue += stockCapital;
+        inventoryRetailValue += (p.stock || 0) * p.price_uzs;
+
+        const sold = soldByProduct.get(p.id) || { qty: 0, rev: 0, profit: 0 };
+        return {
+          id: p.id,
+          title: p.title,
+          category: p.category_name,
+          image_url: p.image_url,
+          price: p.price_uzs,
+          cost,
+          isExactCost: exact,
+          unitProfit,
+          marginPct,
+          soldQty: sold.qty,
+          soldRevenue: sold.rev,
+          soldProfit: sold.profit,
+          stock: p.stock || 0,
+          stockCapital,
+        };
+      })
+      .sort((a, b) => b.soldProfit - a.soldProfit || b.unitProfit - a.unitProfit);
+
+    const inventoryPotentialProfit = inventoryRetailValue - inventoryCostValue;
+    const inventoryRoiPct =
+      inventoryCostValue > 0
+        ? Math.round((inventoryPotentialProfit / inventoryCostValue) * 100)
+        : 0;
+
+    const cashflowByMethod = Array.from(paymentTotals.entries())
+      .map(([key, v]) => ({
+        key,
+        label: PAYMENT_LABELS[key] || key,
+        amount: v.amount,
+        count: v.count,
+        percent: grossRevenue > 0 ? Math.round((v.amount / grossRevenue) * 100) : 0,
+      }))
+      .sort((a, b) => b.amount - a.amount);
+
+    const periodLabel =
+      accPeriod === "today"
+        ? "Bugun"
+        : accPeriod === "7d"
+        ? "Oxirgi 7 kun"
+        : accPeriod === "30d"
+        ? "Oxirgi 30 kun"
+        : "Barcha vaqt";
+
+    return {
+      periodLabel,
+      ordersCount: periodOrders.length,
+      cancelledOrdersCount,
+      totalUnitsSold,
+      salesSubtotal,
+      deliveryRevenue,
+      discountsGiven,
+      grossRevenue,
+      cogs,
+      grossProfit,
+      grossMarginPct,
+      periodExpenses,
+      totalExpenses,
+      taxAmount,
+      netProfit,
+      netMarginPct,
+      inventoryCostValue,
+      inventoryRetailValue,
+      inventoryPotentialProfit,
+      inventoryRoiPct,
+      exactCostCount,
+      skuRows,
+      cashflowByMethod,
+    };
+  }, [orders, products, expenses, accPeriod, accSettings]);
+
   const newOrdersCount = useMemo(
     () => orders.filter((o) => ["accepted", "confirmed", "preparing"].includes(o.status)).length,
     [orders]
@@ -419,6 +636,7 @@ export function AdminPanel({
     setEditingProductId(null);
     setTitle("");
     setPrice("");
+    setCostPrice("");
     setOldPrice("");
     setStock("25");
     setCatId(cats[0]?.id || 1);
@@ -436,6 +654,7 @@ export function AdminPanel({
     setEditingProductId(p.id);
     setTitle(p.title);
     setPrice(String(p.price_uzs));
+    setCostPrice(p.cost_price_uzs ? String(p.cost_price_uzs) : "");
     setOldPrice(p.old_price_uzs ? String(p.old_price_uzs) : "");
     setStock(String(p.stock));
     setCatId(p.category_id);
@@ -480,6 +699,7 @@ export function AdminPanel({
     e.preventDefault();
     setErrorMsg("");
     const parsedPrice = parseInt(price, 10);
+    const parsedCost = costPrice.trim() ? parseInt(costPrice, 10) : 0;
     const parsedOld = oldPrice.trim() ? parseInt(oldPrice, 10) : 0;
     const parsedStock = Math.max(0, parseInt(stock, 10) || 0);
 
@@ -509,6 +729,7 @@ export function AdminPanel({
       title: title.trim(),
       description: desc.trim(),
       price_uzs: parsedPrice,
+      cost_price_uzs: parsedCost > 0 ? parsedCost : editingProductId ? 0 : null,
       old_price_uzs: parsedOld > parsedPrice ? parsedOld : editingProductId ? 0 : null,
       stock: parsedStock,
       image_url: imageUrl.trim(),
@@ -568,6 +789,62 @@ export function AdminPanel({
     );
     await loadAdmin();
     await onDataChanged();
+  };
+
+  const updateAccSettings = async (patch: Partial<AccountingSettings>) => {
+    hapticSelect();
+    const next = { ...accSettings, ...patch };
+    setAccSettings(next);
+    await saveAccountingSettings(next);
+  };
+
+  const saveInlineCostPrice = async (productId: number, rawVal: string) => {
+    const parsed = parseInt(rawVal, 10);
+    if (!parsed || parsed <= 0) {
+      setInlineCostEdit(null);
+      return;
+    }
+    hapticImpact("light");
+    await apiRequest(`/api/admin/products/${productId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ cost_price_uzs: parsed }),
+    });
+    setInlineCostEdit(null);
+    flashNotice("Tannarx saqlandi va foyda qayta hisoblandi!");
+    await loadAdmin();
+  };
+
+  const handleAddExpense = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const amt = parseInt(expAmount, 10);
+    if (!expTitle.trim() || !amt || amt <= 0) {
+      hapticNotify("error");
+      return;
+    }
+    setBusy(true);
+    try {
+      const created = await addAccountingExpense({
+        category: expCategory,
+        title: expTitle.trim(),
+        amount_uzs: amt,
+        date_iso: new Date().toISOString().slice(0, 10),
+      });
+      setExpenses((prev) => [created, ...prev]);
+      setExpTitle("");
+      setExpAmount("");
+      setExpFormOpen(false);
+      hapticNotify("success");
+      flashNotice("Xarajat buxgalteriya jurnaliga qo‘shildi!");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDeleteExpense = async (id: string) => {
+    hapticImpact("light");
+    await removeAccountingExpense(id);
+    setExpenses((prev) => prev.filter((x) => x.id !== id));
+    flashNotice("Xarajat o‘chirildi.");
   };
 
   const removeProductConfirmed = async (productId: number) => {
@@ -1663,39 +1940,507 @@ export function AdminPanel({
           )}
 
           {/* --------------------------------------------------------------- */}
-          {/* SUB-VIEW 3: TOVARLAR ANALITIKASI (KATEGORIYA, TOP, ZAXIRA)      */}
+          {/* SUB-VIEW 3: PROFESSIONAL BUXGALTERIYA & TOVARLAR TAHLILI        */}
           {/* --------------------------------------------------------------- */}
           {productView === "analytics" && (
             <div className="space-y-3.5">
-              {/* 3 Product Analytics KPI Cards */}
-              <div className="grid grid-cols-3 gap-2">
-                <div className="card-surface rounded-[20px] p-3 text-center">
-                  <div className="text-[10px] font-bold text-[var(--app-muted)]">O‘rtacha narx</div>
-                  <div className="mt-0.5 text-xs font-extrabold text-[var(--app-primary)]">
-                    {Math.round(productMetrics.avgPrice / 1000)}k so‘m
-                  </div>
+              {/* PERIOD FILTER + 1-TAP EXCEL/CSV EXPORT */}
+              <div className="flex items-center justify-between gap-2">
+                <div className="inline-flex rounded-full card-surface p-1 text-[11px] font-extrabold">
+                  {(
+                    [
+                      ["today", "Bugun"],
+                      ["7d", "7 kun"],
+                      ["30d", "30 kun"],
+                      ["all", "Barchasi"],
+                    ] as const
+                  ).map(([key, lbl]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => {
+                        hapticSelect();
+                        setAccPeriod(key);
+                      }}
+                      className={`rounded-full px-2.5 py-1.5 transition ${
+                        accPeriod === key
+                          ? "bg-[var(--app-ink)] text-[var(--app-ink-contrast)] shadow-sm"
+                          : "text-[var(--app-muted)]"
+                      }`}
+                    >
+                      {lbl}
+                    </button>
+                  ))}
                 </div>
-                <div className="card-surface rounded-[20px] p-3 text-center">
-                  <div className="text-[10px] font-bold text-[var(--app-muted)]">Chegirmada</div>
-                  <div className="mt-0.5 text-base font-extrabold text-[var(--app-sage)]">
-                    {productMetrics.discountedCount} ta
-                  </div>
-                </div>
-                <div className="card-surface rounded-[20px] p-3 text-center">
-                  <div className="text-[10px] font-bold text-[var(--app-muted)]">3D Vitrina</div>
-                  <div className="mt-0.5 text-base font-extrabold text-amber-400">
-                    {productMetrics.featuredCount} ta
-                  </div>
-                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    hapticImpact("medium");
+                    downloadAccountingCsv({
+                      periodLabel: accountingData.periodLabel,
+                      taxRate: accSettings.taxRate,
+                      grossRevenue: accountingData.grossRevenue,
+                      cogs: accountingData.cogs,
+                      grossProfit: accountingData.grossProfit,
+                      grossMarginPct: accountingData.grossMarginPct,
+                      totalExpenses: accountingData.totalExpenses,
+                      taxAmount: accountingData.taxAmount,
+                      netProfit: accountingData.netProfit,
+                      netMarginPct: accountingData.netMarginPct,
+                      inventoryCostValue: accountingData.inventoryCostValue,
+                      inventoryRetailValue: accountingData.inventoryRetailValue,
+                      inventoryPotentialProfit: accountingData.inventoryPotentialProfit,
+                      skuRows: accountingData.skuRows,
+                      expenses: accountingData.periodExpenses,
+                    });
+                    flashNotice("Excel (.CSV) buxgalteriya hisoboti yuklab olindi!");
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[var(--app-sage)]/18 px-3 py-2 text-[11px] font-extrabold text-[var(--app-sage)] active:scale-95 transition shrink-0"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5" />
+                  <span>Excel</span>
+                </button>
               </div>
 
-              {/* Category Breakdown Bar Chart */}
+              {/* 1. HERO P&L (FOYDA VA ZARAR HISOBOTI) */}
+              <section className="relative overflow-hidden rounded-[28px] blossom-hero specular-rim p-4 text-white space-y-3.5">
+                <div className="pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full bg-white/18 blur-2xl" />
+
+                <div className="relative flex items-start justify-between gap-2">
+                  <div>
+                    <div className="inline-flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-wider text-white/85">
+                      <Calculator className="w-3.5 h-3.5" />
+                      <span>Sof Foyda ({accountingData.periodLabel})</span>
+                    </div>
+                    <div className="mt-1 text-[26px] font-extrabold tracking-tight leading-none">
+                      {accountingData.netProfit < 0 ? "−" : ""}
+                      {formatUZS(Math.abs(accountingData.netProfit))}
+                    </div>
+                  </div>
+                  <span className="rounded-full bg-white/20 px-2.5 py-1 text-[11px] font-extrabold backdrop-blur-md">
+                    Rentabellik: {accountingData.netMarginPct}%
+                  </span>
+                </div>
+
+                {/* P&L Waterfall Ledger */}
+                <div className="relative rounded-2xl bg-black/18 backdrop-blur-md p-3 space-y-1.5 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="text-white/80">
+                      Yalpi tushum ({accountingData.ordersCount} buyurtma,{" "}
+                      {accountingData.totalUnitsSold} dona)
+                    </span>
+                    <span className="font-extrabold">
+                      {formatUZS(accountingData.grossRevenue)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-white/80">− Tovarlar tannarxi (COGS)</span>
+                    <span className="font-bold text-white/95">
+                      −{formatUZS(accountingData.cogs)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between border-t border-white/15 pt-1.5">
+                    <span className="font-bold text-white/90">
+                      = Yalpi foyda ({accountingData.grossMarginPct}% marja)
+                    </span>
+                    <span className="font-extrabold">
+                      {formatUZS(accountingData.grossProfit)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-white/80">− Operatsion xarajatlar (OPEX)</span>
+                    <span className="font-bold text-white/95">
+                      −{formatUZS(accountingData.totalExpenses)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-white/80">
+                      − Soliq ({accSettings.taxRate}%)
+                    </span>
+                    <span className="font-bold text-white/95">
+                      −{formatUZS(accountingData.taxAmount)}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Tax Regime & Default Tannarx Quick Switchers */}
+                <div className="relative space-y-2 pt-0.5">
+                  <div className="flex items-center justify-between gap-2 text-[10.5px]">
+                    <span className="font-bold text-white/85">Soliq rejimi:</span>
+                    <div className="flex gap-1">
+                      {TAX_REGIMES.map((tr) => (
+                        <button
+                          key={tr.rate}
+                          type="button"
+                          onClick={() => updateAccSettings({ taxRate: tr.rate })}
+                          className={`rounded-full px-2.5 py-1 text-[10.5px] font-extrabold transition ${
+                            accSettings.taxRate === tr.rate
+                              ? "bg-white text-[#6a2844] shadow-sm"
+                              : "bg-white/16 text-white/90"
+                          }`}
+                        >
+                          {tr.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-[10.5px]">
+                    <span className="font-bold text-white/85">
+                      Tannarx kiritilmaganlar ({products.length - accountingData.exactCostCount} ta):
+                    </span>
+                    <div className="flex gap-1">
+                      {[50, 60, 70].map((ratio) => (
+                        <button
+                          key={ratio}
+                          type="button"
+                          onClick={() => updateAccSettings({ defaultCostRatio: ratio })}
+                          className={`rounded-full px-2 py-0.5 text-[10.5px] font-extrabold transition ${
+                            accSettings.defaultCostRatio === ratio
+                              ? "bg-white text-[#6a2844]"
+                              : "bg-white/16 text-white/90"
+                          }`}
+                        >
+                          {ratio}%
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              {/* 2. OMBOR BALANSI VA KAPITAL (INVENTORY VALUATION) */}
+              <section className="card-surface rounded-[26px] p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h3 className="text-sm font-extrabold flex items-center gap-1.5">
+                      <Coins className="w-4 h-4 text-[var(--app-primary)]" />
+                      <span>Ombor Balansi va Kapital</span>
+                    </h3>
+                    <p className="text-[11px] text-[var(--app-muted)]">
+                      Omborda muzlagan mablag‘ va kutilayotgan foyda
+                    </p>
+                  </div>
+                  <span className="rounded-full bg-[var(--app-sage)]/16 px-2.5 py-1 text-[10.5px] font-extrabold text-[var(--app-sage)]">
+                    ROI +{accountingData.inventoryRoiPct}%
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2">
+                  <div className="rounded-2xl soft-surface p-2.5">
+                    <div className="text-[9.5px] font-bold text-[var(--app-muted)]">
+                      Tannarx (Kapital)
+                    </div>
+                    <div className="mt-1 text-xs font-extrabold">
+                      {Math.round(accountingData.inventoryCostValue / 1000).toLocaleString("ru-RU")}k
+                    </div>
+                  </div>
+                  <div className="rounded-2xl soft-surface p-2.5">
+                    <div className="text-[9.5px] font-bold text-[var(--app-muted)]">
+                      Chakana qiymat
+                    </div>
+                    <div className="mt-1 text-xs font-extrabold text-[var(--app-primary)]">
+                      {Math.round(accountingData.inventoryRetailValue / 1000).toLocaleString("ru-RU")}k
+                    </div>
+                  </div>
+                  <div className="rounded-2xl soft-surface p-2.5">
+                    <div className="text-[9.5px] font-bold text-[var(--app-muted)]">
+                      Kutilayotgan foyda
+                    </div>
+                    <div className="mt-1 text-xs font-extrabold text-[var(--app-sage)]">
+                      +{Math.round(accountingData.inventoryPotentialProfit / 1000).toLocaleString("ru-RU")}k
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              {/* 3. KASSA VA TO‘LOV USULLARI BALANSI (CASHFLOW) */}
+              <section className="card-surface rounded-[26px] p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h3 className="text-sm font-extrabold flex items-center gap-1.5">
+                      <Wallet className="w-4 h-4 text-[var(--app-primary)]" />
+                      <span>Kassa (To‘lov usullari)</span>
+                    </h3>
+                    <p className="text-[11px] text-[var(--app-muted)]">
+                      Naqd, karta, Click va Payme bo‘yicha tushumlar
+                    </p>
+                  </div>
+                  <span className="text-[11px] font-bold text-[var(--app-muted)]">
+                    {accountingData.ordersCount} ta chek
+                  </span>
+                </div>
+
+                {accountingData.cashflowByMethod.length === 0 ? (
+                  <div className="rounded-2xl soft-surface p-3.5 text-center text-xs text-[var(--app-muted)]">
+                    Tanlangan davrda hali buyurtmalar yo‘q
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {accountingData.cashflowByMethod.map((pm) => (
+                      <div key={pm.key} className="space-y-1">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-extrabold">
+                            {pm.label}{" "}
+                            <span className="text-[10.5px] font-semibold text-[var(--app-muted)]">
+                              ({pm.count} ta)
+                            </span>
+                          </span>
+                          <span className="font-extrabold text-[var(--app-primary)]">
+                            {formatUZS(pm.amount)} ({pm.percent}%)
+                          </span>
+                        </div>
+                        <div className="h-2 w-full overflow-hidden rounded-full soft-surface">
+                          <div
+                            className="h-full rounded-full blossom-hero transition-all duration-500"
+                            style={{ width: `${Math.max(8, pm.percent)}%` }}
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+
+              {/* 4. OPERATSION XARAJATLAR JURNALI (OPEX) */}
+              <section className="card-surface rounded-[26px] p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-extrabold flex items-center gap-1.5">
+                      <Receipt className="w-4 h-4 text-[var(--app-primary)]" />
+                      <span>Xarajatlar Jurnali (OPEX)</span>
+                    </h3>
+                    <p className="text-[11px] text-[var(--app-muted)]">
+                      Jami: {formatUZS(accountingData.totalExpenses)}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      hapticSelect();
+                      setExpFormOpen((v) => !v);
+                    }}
+                    className="inline-flex items-center gap-1 rounded-full blossom-hero px-3 py-1.5 text-[11px] font-extrabold text-white active:scale-95 transition"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Xarajat</span>
+                  </button>
+                </div>
+
+                {expFormOpen && (
+                  <form
+                    noValidate
+                    onSubmit={handleAddExpense}
+                    className="rounded-2xl soft-surface p-3 space-y-2.5"
+                  >
+                    <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
+                      {EXPENSE_CATEGORIES.map((ec) => (
+                        <button
+                          key={ec.id}
+                          type="button"
+                          onClick={() => setExpCategory(ec.id)}
+                          className={`shrink-0 rounded-full px-2.5 py-1 text-[10.5px] font-extrabold transition ${
+                            expCategory === ec.id
+                              ? "bg-[var(--app-ink)] text-[var(--app-ink-contrast)]"
+                              : "card-surface text-[var(--app-muted)]"
+                          }`}
+                        >
+                          {ec.emoji} {ec.label}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <input
+                        value={expTitle}
+                        onChange={(e) => setExpTitle(e.target.value)}
+                        placeholder="Izoh (masalan: Instagram target)"
+                        className="auth-input-glass rounded-xl px-3 py-2 text-xs font-semibold outline-none"
+                      />
+                      <input
+                        type="number"
+                        value={expAmount}
+                        onChange={(e) => setExpAmount(e.target.value)}
+                        placeholder="Summa (so‘m)"
+                        className="auth-input-glass rounded-xl px-3 py-2 text-xs font-extrabold outline-none"
+                      />
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setExpFormOpen(false)}
+                        className="flex-1 rounded-full card-surface py-2 text-[11px] font-bold text-[var(--app-muted)]"
+                      >
+                        Bekor
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={busy}
+                        className="flex-[1.5] rounded-full blossom-hero py-2 text-[11px] font-extrabold text-white"
+                      >
+                        Jurnalga saqlash
+                      </button>
+                    </div>
+                  </form>
+                )}
+
+                {accountingData.periodExpenses.length === 0 ? (
+                  <div className="rounded-2xl soft-surface p-3 text-center text-[11.5px] text-[var(--app-muted)]">
+                    Reklama, qadoqlash yoki kuryer xarajatlarini kiriting — sof foydadan avtomatik ayriladi
+                  </div>
+                ) : (
+                  <div className="space-y-2 max-h-52 overflow-y-auto pr-0.5">
+                    {accountingData.periodExpenses.map((ex) => {
+                      const meta = EXPENSE_CATEGORIES.find((c) => c.id === ex.category);
+                      return (
+                        <div
+                          key={ex.id}
+                          className="flex items-center justify-between gap-2 rounded-2xl soft-surface px-3 py-2.5"
+                        >
+                          <div className="min-w-0">
+                            <div className="text-xs font-extrabold truncate">
+                              {meta?.emoji || "🧾"} {ex.title}
+                            </div>
+                            <div className="text-[10px] text-[var(--app-muted)]">
+                              {meta?.label || ex.category} • {ex.date_iso}
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span className="text-xs font-extrabold text-red-400">
+                              −{formatUZS(ex.amount_uzs)}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteExpense(ex.id)}
+                              aria-label="Xarajatni o‘chirish"
+                              className="flex h-7 w-7 items-center justify-center rounded-full bg-red-500/12 text-red-400"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+
+              {/* 5. MAHSULOTLAR RENTABELLIK JADVALI (UNIT ECONOMICS + INLINE TANNARX) */}
+              <section className="card-surface rounded-[26px] p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-extrabold">Mahsulotlar foyda jadvali (SKU)</h3>
+                    <p className="text-[11px] text-[var(--app-muted)]">
+                      Aniq tannarx kiritilgan: {accountingData.exactCostCount}/{products.length} ta
+                    </p>
+                  </div>
+                  <TrendingUp className="w-4 h-4 text-[var(--app-primary)]" />
+                </div>
+
+                <div className="space-y-2 max-h-80 overflow-y-auto pr-0.5">
+                  {accountingData.skuRows.map((row) => {
+                    const isEditingCost = inlineCostEdit?.id === row.id;
+                    return (
+                      <div
+                        key={row.id}
+                        className="rounded-2xl soft-surface p-3 space-y-2"
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <img
+                            src={row.image_url}
+                            alt={row.title}
+                            className="h-10 w-10 rounded-xl object-cover shrink-0"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center justify-between gap-1.5">
+                              <span className="text-xs font-extrabold truncate">{row.title}</span>
+                              <span
+                                className={`shrink-0 rounded-full px-2 py-0.5 text-[9.5px] font-extrabold ${
+                                  row.marginPct >= 30
+                                    ? "bg-[var(--app-sage)]/18 text-[var(--app-sage)]"
+                                    : row.marginPct >= 15
+                                    ? "bg-amber-500/18 text-amber-400"
+                                    : "bg-red-500/15 text-red-400"
+                                }`}
+                              >
+                                Marja {row.marginPct}%
+                              </span>
+                            </div>
+                            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[10.5px] text-[var(--app-muted)]">
+                              <span>Sotuv: <strong>{formatUZS(row.price)}</strong></span>
+                              <span>•</span>
+                              <span>
+                                Tannarx: <strong>{formatUZS(row.cost)}</strong>
+                                {!row.isExactCost && " (taxminiy)"}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2 border-t border-[var(--app-border-subtle)] pt-2 text-[10.5px]">
+                          <div>
+                            <span className="text-[var(--app-muted)]">1 dona foyda: </span>
+                            <strong
+                              className={
+                                row.unitProfit >= 0 ? "text-[var(--app-sage)]" : "text-red-400"
+                              }
+                            >
+                              {row.unitProfit >= 0 ? "+" : ""}
+                              {formatUZS(row.unitProfit)}
+                            </strong>
+                            {row.soldQty > 0 && (
+                              <span className="ml-1.5 text-[var(--app-primary)] font-bold">
+                                ({row.soldQty} ta sotildi)
+                              </span>
+                            )}
+                          </div>
+
+                          {isEditingCost ? (
+                            <div className="flex items-center gap-1">
+                              <input
+                                type="number"
+                                value={inlineCostEdit.value}
+                                onChange={(e) =>
+                                  setInlineCostEdit({ id: row.id, value: e.target.value })
+                                }
+                                placeholder="Tannarx"
+                                className="w-24 auth-input-glass rounded-lg px-2 py-1 text-[11px] font-extrabold outline-none"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => saveInlineCostPrice(row.id, inlineCostEdit.value)}
+                                className="rounded-lg bg-[var(--app-sage)] px-2 py-1 text-[10.5px] font-extrabold text-white"
+                              >
+                                OK
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setInlineCostEdit({
+                                  id: row.id,
+                                  value: String(row.cost),
+                                })
+                              }
+                              className="rounded-full card-surface px-2.5 py-1 text-[10px] font-extrabold text-[var(--app-primary)]"
+                            >
+                              {row.isExactCost ? "Tannarxni o‘zgartirish" : "+ Aniq tannarx"}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+
+              {/* 6. CATEGORY BREAKDOWN BAR CHART */}
               <section className="card-surface rounded-[26px] p-4 space-y-3">
                 <div className="flex items-center justify-between">
                   <div>
                     <h3 className="text-sm font-extrabold">Bo‘limlar bo‘yicha taqsimot</h3>
                     <p className="text-[11px] text-[var(--app-muted)]">
-                      Har bir kategoriyadagi tovarlar va zaxira qiymati
+                      Kategoriyalardagi tovarlar soni va chakana qiymati
                     </p>
                   </div>
                   <Layers className="w-4 h-4 text-[var(--app-primary)]" />
@@ -1723,43 +2468,7 @@ export function AdminPanel({
                 </div>
               </section>
 
-              {/* Top Selling Products */}
-              {stats?.top_products && stats.top_products.length > 0 && (
-                <section className="card-surface rounded-[26px] p-4 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-sm font-extrabold">Eng ko‘p sotilayotgan tovarlar</h3>
-                    <span className="text-[11px] font-bold text-[var(--app-primary)]">Top 4</span>
-                  </div>
-                  <div className="space-y-2">
-                    {stats.top_products.map((tp, idx) => (
-                      <div
-                        key={tp.id}
-                        className="flex items-center gap-3 rounded-2xl soft-surface p-2.5"
-                      >
-                        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full blossom-hero text-[11px] font-extrabold text-white">
-                          {idx + 1}
-                        </span>
-                        <img
-                          src={tp.image_url}
-                          alt={tp.title}
-                          className="h-10 w-10 rounded-xl object-cover shrink-0"
-                        />
-                        <div className="min-w-0 flex-1">
-                          <div className="text-xs font-extrabold truncate">{tp.title}</div>
-                          <div className="text-[10.5px] text-[var(--app-muted)]">
-                            {tp.sold_count} dona sotildi • Omborda: {tp.stock} ta
-                          </div>
-                        </div>
-                        <div className="text-right shrink-0 text-xs font-extrabold text-[var(--app-primary)]">
-                          {Math.round(tp.revenue_uzs / 1000)}k
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </section>
-              )}
-
-              {/* Urgent Low Stock Alerts with 1-Tap +10 Restock */}
+              {/* 7. URGENT LOW STOCK ALERTS */}
               {(productMetrics.outOfStockList.length > 0 ||
                 productMetrics.lowStockList.length > 0) && (
                 <section className="card-surface rounded-[26px] p-4 space-y-2.5">
@@ -2816,9 +3525,9 @@ export function AdminPanel({
                   </div>
                 </div>
 
-                {/* STEP 3: CLEAR LABELED PRICING */}
+                {/* STEP 3: CLEAR LABELED PRICING & TANNARX (ACCOUNTING) */}
                 <div className="space-y-2">
-                  <label className="text-xs font-extrabold">3. Narx va chegirma</label>
+                  <label className="text-xs font-extrabold">3. Narx, tannarx va chegirma</label>
                   <div className="grid grid-cols-2 gap-2.5">
                     <div className="space-y-1">
                       <span className="text-[11px] font-semibold text-[var(--app-muted)]">
@@ -2834,17 +3543,48 @@ export function AdminPanel({
                     </div>
                     <div className="space-y-1">
                       <span className="text-[11px] font-semibold text-[var(--app-muted)]">
-                        Eski narxi (ixtiyoriy)
+                        Tannarx / Olingan (so‘m)
                       </span>
                       <input
                         type="number"
-                        value={oldPrice}
-                        onChange={(e) => setOldPrice(e.target.value)}
-                        placeholder="210000"
+                        value={costPrice}
+                        onChange={(e) => setCostPrice(e.target.value)}
+                        placeholder="100000"
                         className="w-full auth-input-glass rounded-2xl px-3.5 py-3 text-[13px] font-semibold outline-none"
                       />
                     </div>
                   </div>
+
+                  <div className="space-y-1">
+                    <span className="text-[11px] font-semibold text-[var(--app-muted)]">
+                      Eski narxi — chegirma ko‘rsatish uchun (ixtiyoriy)
+                    </span>
+                    <input
+                      type="number"
+                      value={oldPrice}
+                      onChange={(e) => setOldPrice(e.target.value)}
+                      placeholder="210000"
+                      className="w-full auth-input-glass rounded-2xl px-3.5 py-2.5 text-[13px] font-semibold outline-none"
+                    />
+                  </div>
+
+                  {parseInt(price, 10) > 0 && parseInt(costPrice, 10) > 0 && (
+                    <div className="rounded-xl bg-[var(--app-primary)]/12 px-3 py-2 text-xs font-extrabold text-[var(--app-primary)] flex items-center justify-between">
+                      <span>
+                        1 donadan foyda:{" "}
+                        {formatUZS(parseInt(price, 10) - parseInt(costPrice, 10))}
+                      </span>
+                      <span>
+                        Marja:{" "}
+                        {Math.round(
+                          ((parseInt(price, 10) - parseInt(costPrice, 10)) /
+                            parseInt(price, 10)) *
+                            100
+                        )}
+                        %
+                      </span>
+                    </div>
+                  )}
 
                   {computedDiscount > 0 && (
                     <div className="rounded-xl bg-[var(--app-sage)]/15 px-3 py-2 text-xs font-extrabold text-[var(--app-sage)]">

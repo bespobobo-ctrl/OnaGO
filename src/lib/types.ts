@@ -41,6 +41,7 @@ export interface Product {
   slug: string;
   description: string;
   price_uzs: number;
+  cost_price_uzs?: number | null;
   old_price_uzs?: number | null;
   discount_percent: number;
   stock: number;
@@ -60,6 +61,7 @@ export interface CartItem {
   product_id: number;
   title: string;
   price_uzs: number;
+  cost_price_uzs?: number | null;
   old_price_uzs?: number | null;
   image_url: string;
   quantity: number;
