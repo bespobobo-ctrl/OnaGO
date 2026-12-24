@@ -156,6 +156,9 @@ export function ProfileTab({
 
   const [wallet, setWallet] = useState<SnowflakeWallet>(() => loadSnowflakeWallet());
   const [snowOpen, setSnowOpen] = useState(false);
+  const [snowInitialTab, setSnowInitialTab] = useState<
+    "tasks" | "discounts" | "rewards" | "history"
+  >("tasks");
   const [favoritesOpen, setFavoritesOpen] = useState(false);
   const [editProfileOpen, setEditProfileOpen] = useState(false);
   const [psychLabel, setPsychLabel] = useState<string | null>(null);
@@ -443,6 +446,7 @@ export function ProfileTab({
             whileTap={{ scale: 0.96 }}
             onClick={() => {
               hapticSelect();
+              setSnowInitialTab("tasks");
               setSnowOpen(true);
             }}
             className="flex items-center justify-between rounded-[22px] bg-white/18 px-3.5 py-3 text-left ring-1 ring-white/25 backdrop-blur-md"
@@ -558,6 +562,10 @@ export function ProfileTab({
             handleVerifyViaTelegram();
           }}
           onNavigateToPlanner={onNavigateHome}
+          onOpenSnowflakeHistory={() => {
+            setSnowInitialTab("history");
+            setSnowOpen(true);
+          }}
         />
       )}
 
@@ -1164,6 +1172,7 @@ export function ProfileTab({
       {snowOpen && (
         <SnowflakeShopModal
           wallet={wallet}
+          initialTab={snowInitialTab}
           onWalletChange={(next) => {
             setWallet(next);
             void syncUserProfileAndWalletToCloud(user, next);

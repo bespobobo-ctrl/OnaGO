@@ -32,12 +32,19 @@ import { formatUZS } from "@/lib/api";
 
 interface Props {
   wallet: SnowflakeWallet;
+  initialTab?: "tasks" | "discounts" | "rewards" | "history";
   onWalletChange: (next: SnowflakeWallet) => void;
   onClose: () => void;
 }
 
-export function SnowflakeShopModal({ wallet, onWalletChange, onClose }: Props) {
-  const [tab, setTab] = useState<"tasks" | "discounts" | "rewards" | "history">("tasks");
+export function SnowflakeShopModal({
+  wallet,
+  initialTab = "tasks",
+  onWalletChange,
+  onClose,
+}: Props) {
+  const [tab, setTab] = useState<"tasks" | "discounts" | "rewards" | "history">(initialTab);
+  const [historyFilter, setHistoryFilter] = useState<"all" | "in" | "out">("all");
   const [feedback, setFeedback] = useState<string>("");
 
   // Gift checkout mini-form
@@ -467,29 +474,112 @@ export function SnowflakeShopModal({ wallet, onWalletChange, onClose }: Props) {
           </div>
         )}
 
-        {/* TAB 4: HISTORY */}
+        {/* TAB 4: FULL SNOWFLAKE HISTORY LEDGER (WITH IN/OUT FILTER + UZS VALUE) */}
         {tab === "history" && (
-          <div className="space-y-2">
-            {wallet.history.map((h) => (
-              <div
-                key={h.id}
-                className="flex items-center justify-between rounded-2xl soft-surface px-3.5 py-2.5 text-xs"
-              >
-                <div className="min-w-0">
-                  <div className="font-bold truncate">{h.reason}</div>
-                  <div className="text-[10px] text-[var(--app-muted)]">
-                    {new Date(h.createdAt).toLocaleString("uz-UZ")}
+          <div className="space-y-3">
+            {(() => {
+              const totalIn = wallet.history
+                .filter((h) => h.delta > 0)
+                .reduce((a, h) => a + h.delta, 0);
+              const totalOut = wallet.history
+                .filter((h) => h.delta < 0)
+                .reduce((a, h) => a + Math.abs(h.delta), 0);
+              const filteredHist = wallet.history.filter((h) => {
+                if (historyFilter === "in") return h.delta > 0;
+                if (historyFilter === "out") return h.delta < 0;
+                return true;
+              });
+
+              return (
+                <>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="rounded-2xl soft-surface p-3">
+                      <div className="text-[10px] font-bold text-[var(--app-muted)]">
+                        Jami yig‘ilgan
+                      </div>
+                      <div className="mt-0.5 text-sm font-extrabold text-[var(--app-sage)]">
+                        +{totalIn} ❄️
+                      </div>
+                      <div className="text-[10px] font-semibold text-[var(--app-muted)]">
+                        = {formatUZS(snowflakesToUzs(totalIn))}
+                      </div>
+                    </div>
+                    <div className="rounded-2xl soft-surface p-3">
+                      <div className="text-[10px] font-bold text-[var(--app-muted)]">
+                        Jami sarflangan
+                      </div>
+                      <div className="mt-0.5 text-sm font-extrabold text-[var(--app-primary)]">
+                        -{totalOut} ❄️
+                      </div>
+                      <div className="text-[10px] font-semibold text-[var(--app-muted)]">
+                        = {formatUZS(snowflakesToUzs(totalOut))}
+                      </div>
+                    </div>
                   </div>
-                </div>
-                <span
-                  className={`shrink-0 font-extrabold ${
-                    h.delta > 0 ? "text-[var(--app-sage)]" : "text-[var(--app-primary)]"
-                  }`}
-                >
-                  {h.delta > 0 ? `+${h.delta}` : h.delta} ❄️
-                </span>
-              </div>
-            ))}
+
+                  <div className="inline-flex rounded-full card-surface p-1 text-[10.5px] font-extrabold">
+                    {(
+                      [
+                        ["all", `Barchasi (${wallet.history.length})`],
+                        ["in", "Yig‘ilgan (+)"],
+                        ["out", "Sarflangan (-)"],
+                      ] as const
+                    ).map(([k, lbl]) => (
+                      <button
+                        key={k}
+                        type="button"
+                        onClick={() => {
+                          hapticSelect();
+                          setHistoryFilter(k);
+                        }}
+                        className={`rounded-full px-3 py-1 transition ${
+                          historyFilter === k
+                            ? "bg-[var(--app-ink)] text-[var(--app-ink-contrast)]"
+                            : "text-[var(--app-muted)]"
+                        }`}
+                      >
+                        {lbl}
+                      </button>
+                    ))}
+                  </div>
+
+                  {filteredHist.length === 0 ? (
+                    <div className="rounded-2xl soft-surface p-5 text-center text-xs text-[var(--app-muted)]">
+                      Bu bo‘limda hali harakatlar yo‘q
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      {filteredHist.map((h) => (
+                        <div
+                          key={h.id}
+                          className="flex items-center justify-between gap-2.5 rounded-2xl soft-surface px-3.5 py-2.5 text-xs"
+                        >
+                          <div className="min-w-0">
+                            <div className="font-bold leading-snug">{h.reason}</div>
+                            <div className="text-[10px] text-[var(--app-muted)]">
+                              {new Date(h.createdAt).toLocaleString("uz-UZ")}
+                            </div>
+                          </div>
+                          <div className="text-right shrink-0">
+                            <div
+                              className={`font-extrabold ${
+                                h.delta > 0 ? "text-[var(--app-sage)]" : "text-[var(--app-primary)]"
+                              }`}
+                            >
+                              {h.delta > 0 ? `+${h.delta}` : h.delta} ❄️
+                            </div>
+                            <div className="text-[9.5px] font-semibold text-[var(--app-muted)]">
+                              {h.delta > 0 ? "+" : "-"}
+                              {formatUZS(snowflakesToUzs(Math.abs(h.delta)))}
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </>
+              );
+            })()}
           </div>
         )}
       </motion.div>

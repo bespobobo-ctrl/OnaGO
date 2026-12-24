@@ -33,12 +33,16 @@ import {
 } from "@/lib/communityStore";
 import { fireWinterCelebration } from "@/lib/festiveFx";
 import { hapticImpact, hapticNotify, hapticSelect } from "@/lib/telegram";
+import { loadSnowflakeWallet, snowflakesToUzs, SnowflakeHistoryItem } from "@/lib/snowflakeStore";
+import { syncUserProfileAndWalletToCloud } from "@/lib/firebaseStore";
+import { formatUZS } from "@/lib/api";
 
 interface Props {
   user: UserProfile;
   onOpenEditProfile: () => void;
   onOpenVerifyPhone: () => void;
   onNavigateToPlanner?: () => void;
+  onOpenSnowflakeHistory?: () => void;
 }
 
 async function compressPostImage(file: File): Promise<string> {
@@ -75,8 +79,12 @@ export function UsefulMotherPanel({
   onOpenEditProfile,
   onOpenVerifyPhone,
   onNavigateToPlanner,
+  onOpenSnowflakeHistory,
 }: Props) {
   const [state, setState] = useState<CommunityState>(() => loadCommunityState());
+  const [snowHistory, setSnowHistory] = useState<SnowflakeHistoryItem[]>(
+    () => loadSnowflakeWallet().history
+  );
   const [feedFilter, setFeedFilter] = useState<"all" | "mine">("all");
   const [composerOpen, setComposerOpen] = useState(false);
   const [allQuestsOpen, setAllQuestsOpen] = useState(false);
@@ -96,9 +104,15 @@ export function UsefulMotherPanel({
 
   useEffect(() => {
     setState(loadCommunityState());
-    const sync = () => setState(loadCommunityState());
-    window.addEventListener("onalar-community-updated", sync);
-    return () => window.removeEventListener("onalar-community-updated", sync);
+    setSnowHistory(loadSnowflakeWallet().history);
+    const syncComm = () => setState(loadCommunityState());
+    const syncSnow = () => setSnowHistory(loadSnowflakeWallet().history);
+    window.addEventListener("onalar-community-updated", syncComm);
+    window.addEventListener("onalar-snowflake-updated", syncSnow);
+    return () => {
+      window.removeEventListener("onalar-community-updated", syncComm);
+      window.removeEventListener("onalar-snowflake-updated", syncSnow);
+    };
   }, []);
 
   const quests = useMemo(() => buildMotherQuests(state, user), [state, user]);
@@ -140,6 +154,9 @@ export function UsefulMotherPanel({
     const res = claimMotherQuest(quest);
     if (res.ok) {
       setState(res.state);
+      const latestWallet = loadSnowflakeWallet();
+      setSnowHistory(latestWallet.history);
+      void syncUserProfileAndWalletToCloud(user, latestWallet, res.state);
       hapticNotify("success");
       fireWinterCelebration();
       showRewardToast(`+${res.earned} Qor parcha hamyoningizga tushdi!`);
@@ -211,6 +228,9 @@ export function UsefulMotherPanel({
       imageUrl: imageUrl || null,
     });
     setState(res.state);
+    const latestWallet = loadSnowflakeWallet();
+    setSnowHistory(latestWallet.history);
+    void syncUserProfileAndWalletToCloud(user, latestWallet, res.state);
     setTitle("");
     setContent("");
     setImageUrl("");
@@ -402,6 +422,60 @@ export function UsefulMotherPanel({
           ))}
         </div>
       </div>
+
+      {/* COMPACT SNOWFLAKE HISTORY LEDGER CARD */}
+      {snowHistory.length > 0 && (
+        <div className="card-surface rounded-[26px] p-4 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <Snowflake className="w-4 h-4 text-[var(--app-primary)]" />
+              <h3 className="text-[13px] font-extrabold">Qor parcha istoriyasi</h3>
+            </div>
+            {onOpenSnowflakeHistory && (
+              <button
+                type="button"
+                onClick={() => {
+                  hapticSelect();
+                  onOpenSnowflakeHistory();
+                }}
+                className="inline-flex items-center gap-0.5 text-[11px] font-extrabold text-[var(--app-primary)] active:scale-95 transition"
+              >
+                <span>Barchasi ({snowHistory.length})</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          <div className="space-y-2">
+            {snowHistory.slice(0, 3).map((item) => (
+              <div
+                key={item.id}
+                className="flex items-center justify-between gap-2.5 rounded-2xl soft-surface px-3 py-2 text-xs"
+              >
+                <div className="min-w-0">
+                  <div className="text-[11.5px] font-bold truncate">{item.reason}</div>
+                  <div className="text-[9.5px] text-[var(--app-muted)]">
+                    {new Date(item.createdAt).toLocaleString("uz-UZ")}
+                  </div>
+                </div>
+                <div className="text-right shrink-0">
+                  <div
+                    className={`text-[11.5px] font-extrabold ${
+                      item.delta > 0 ? "text-[var(--app-sage)]" : "text-[var(--app-primary)]"
+                    }`}
+                  >
+                    {item.delta > 0 ? `+${item.delta}` : item.delta} ❄️
+                  </div>
+                  <div className="text-[9.5px] font-semibold text-[var(--app-muted)]">
+                    {item.delta > 0 ? "+" : "-"}
+                    {formatUZS(snowflakesToUzs(Math.abs(item.delta)))}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* COMPACT HORIZONTAL SWIPE POSTS CAROUSEL */}
       <div ref={postsSectionRef} className="space-y-2.5">

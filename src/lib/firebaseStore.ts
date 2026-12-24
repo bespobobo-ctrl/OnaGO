@@ -108,7 +108,16 @@ export async function trackFeatureVisit(sectionKey: string, user?: UserProfile |
 
 export async function syncUserProfileAndWalletToCloud(
   user: UserProfile,
-  wallet?: { balance: number; lifetimeEarned: number }
+  wallet?: {
+    balance: number;
+    lifetimeEarned: number;
+    history?: { id: string; delta: number; reason: string; createdAt: string }[];
+  },
+  community?: {
+    claimedOnceIds?: string[];
+    claimedDailyMap?: Record<string, string>;
+    impactPoints?: number;
+  }
 ): Promise<void> {
   const sess = loadAuthSession();
   if (
@@ -132,6 +141,22 @@ export async function syncUserProfileAndWalletToCloud(
           ? {
               snowflake_balance: wallet.balance,
               snowflake_lifetime: wallet.lifetimeEarned,
+              ...(Array.isArray(wallet.history)
+                ? { snowflake_history: wallet.history.slice(0, 40) }
+                : {}),
+            }
+          : {}),
+        ...(community
+          ? {
+              ...(Array.isArray(community.claimedOnceIds)
+                ? { quest_claimed_once_ids: community.claimedOnceIds }
+                : {}),
+              ...(community.claimedDailyMap
+                ? { quest_claimed_daily_map: community.claimedDailyMap }
+                : {}),
+              ...(typeof community.impactPoints === "number"
+                ? { impact_points: community.impactPoints }
+                : {}),
             }
           : {}),
         last_active_at: new Date().toISOString(),
@@ -516,23 +541,90 @@ export async function handleFirebaseRequest<T>(
           if (typeof existingData.first_name === "string" && existingData.first_name && me.first_name === "Aziz ona") {
             me.first_name = existingData.first_name;
           }
-          if (
-            typeof window !== "undefined" &&
-            typeof existingData.snowflake_balance === "number" &&
-            existingData.snowflake_balance > 0
-          ) {
+          if (typeof window !== "undefined") {
+            // 1. Restore Snowflake Wallet & History from Cloud
             try {
               const rawW = localStorage.getItem("onalar_snowflake_wallet_v2");
-              if (rawW) {
-                const parsedW = JSON.parse(rawW);
-                if (existingData.snowflake_balance > (parsedW.balance || 0)) {
-                  parsedW.balance = existingData.snowflake_balance;
-                  parsedW.lifetimeEarned = Math.max(
-                    parsedW.lifetimeEarned || 0,
-                    Number(existingData.snowflake_lifetime || existingData.snowflake_balance)
+              const parsedW = rawW
+                ? JSON.parse(rawW)
+                : {
+                    balance: 35,
+                    lifetimeEarned: 35,
+                    checkinStreak: 0,
+                    lastCheckinDate: null,
+                    lastPlannerBonusDate: null,
+                    coupons: [],
+                    rewardOrders: [],
+                    history: [],
+                  };
+              let walletChanged = false;
+              if (
+                typeof existingData.snowflake_balance === "number" &&
+                existingData.snowflake_balance > (parsedW.balance || 0)
+              ) {
+                parsedW.balance = existingData.snowflake_balance;
+                parsedW.lifetimeEarned = Math.max(
+                  parsedW.lifetimeEarned || 0,
+                  Number(existingData.snowflake_lifetime || existingData.snowflake_balance)
+                );
+                walletChanged = true;
+              }
+              if (Array.isArray(existingData.snowflake_history) && existingData.snowflake_history.length > 0) {
+                const localHist: { id: string; createdAt: string }[] = Array.isArray(parsedW.history)
+                  ? parsedW.history
+                  : [];
+                const seenIds = new Set(localHist.map((h) => h.id));
+                const mergedHist = [...localHist];
+                for (const ch of existingData.snowflake_history) {
+                  if (ch?.id && !seenIds.has(ch.id)) {
+                    mergedHist.push(ch);
+                    seenIds.add(ch.id);
+                    walletChanged = true;
+                  }
+                }
+                mergedHist.sort(
+                  (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+                );
+                parsedW.history = mergedHist.slice(0, 50);
+              }
+              if (walletChanged) {
+                localStorage.setItem("onalar_snowflake_wallet_v2", JSON.stringify(parsedW));
+                window.dispatchEvent(new Event("onalar-snowflake-updated"));
+              }
+            } catch {
+              // ignore
+            }
+
+            // 2. Restore Completed Quests (claimedOnceIds & claimedDailyMap) from Cloud
+            try {
+              const cloudOnce: string[] = Array.isArray(existingData.quest_claimed_once_ids)
+                ? existingData.quest_claimed_once_ids
+                : [];
+              const cloudDaily: Record<string, string> =
+                existingData.quest_claimed_daily_map &&
+                typeof existingData.quest_claimed_daily_map === "object"
+                  ? existingData.quest_claimed_daily_map
+                  : {};
+              const cloudImpact = Number(existingData.impact_points || 0);
+
+              if (cloudOnce.length > 0 || Object.keys(cloudDaily).length > 0 || cloudImpact > 0) {
+                const rawC = localStorage.getItem("onalar_community_v1");
+                if (rawC) {
+                  const parsedC = JSON.parse(rawC);
+                  const mergedOnce = Array.from(
+                    new Set([...(parsedC.claimedOnceIds || []), ...cloudOnce])
                   );
-                  localStorage.setItem("onalar_snowflake_wallet_v2", JSON.stringify(parsedW));
-                  window.dispatchEvent(new Event("onalar-snowflake-updated"));
+                  const mergedDaily: Record<string, string> = { ...(parsedC.claimedDailyMap || {}) };
+                  for (const [qId, dt] of Object.entries(cloudDaily)) {
+                    if (!mergedDaily[qId] || dt > mergedDaily[qId]) {
+                      mergedDaily[qId] = dt;
+                    }
+                  }
+                  parsedC.claimedOnceIds = mergedOnce;
+                  parsedC.claimedDailyMap = mergedDaily;
+                  parsedC.impactPoints = Math.max(Number(parsedC.impactPoints || 0), cloudImpact);
+                  localStorage.setItem("onalar_community_v1", JSON.stringify(parsedC));
+                  window.dispatchEvent(new Event("onalar-community-updated"));
                 }
               }
             } catch {
