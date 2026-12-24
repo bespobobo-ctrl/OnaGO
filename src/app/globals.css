@@ -81,23 +81,22 @@ html.perf-low * {
   scrollbar-width: none;
 }
 
-/* Frosted Sculpted Glass Card (Luminous top rim, zero harsh wireframe outlines) */
+/* Sculpted Luminous Glass Card (Zero scroll-blocking backdrop-filter, locked 60fps on mobile WebView) */
 .card-surface {
-  background: linear-gradient(160deg, rgba(255, 255, 255, 0.9) 0%, rgba(255, 245, 250, 0.78) 100%);
-  backdrop-filter: blur(12px) saturate(140%);
-  -webkit-backdrop-filter: blur(12px) saturate(140%);
-  border: 1px solid rgba(255, 255, 255, 0.72);
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.94) 0%, rgba(255, 245, 250, 0.88) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.78);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.95),
-    0 14px 34px -14px rgba(186, 86, 124, 0.2);
+    0 10px 24px -14px rgba(186, 86, 124, 0.18);
+  contain: layout style;
 }
 
 html.tg-dark .card-surface {
-  background: linear-gradient(155deg, rgba(64, 42, 56, 0.62) 0%, rgba(32, 21, 29, 0.72) 100%);
-  border: 1px solid rgba(255, 224, 238, 0.08);
+  background: linear-gradient(155deg, rgba(46, 30, 41, 0.94) 0%, rgba(30, 19, 27, 0.96) 100%);
+  border: 1px solid rgba(255, 224, 238, 0.09);
   box-shadow:
-    inset 0 1px 0 rgba(255, 224, 238, 0.14),
-    0 18px 38px -16px rgba(0, 0, 0, 0.55);
+    inset 0 1px 0 rgba(255, 224, 238, 0.12),
+    0 12px 26px -14px rgba(0, 0, 0, 0.48);
 }
 
 .glass-strong {
@@ -230,8 +229,7 @@ html.tg-dark .winter-frost-top {
   position: absolute;
   top: -20px;
   border-radius: 9999px;
-  background: radial-gradient(circle, #ffffff 0%, rgba(255, 240, 248, 0.85) 65%, transparent 100%);
-  box-shadow: 0 0 8px rgba(255, 255, 255, 0.75);
+  background: rgba(255, 245, 250, 0.82);
   will-change: transform;
   animation: winter-fall linear infinite;
 }
@@ -242,10 +240,9 @@ html.tg-dark .winter-frost-top {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: rgba(255, 255, 255, 0.92);
-  font-size: 12px;
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 11px;
   line-height: 1;
-  text-shadow: 0 0 8px rgba(255, 255, 255, 0.8), 0 0 12px rgba(212, 91, 132, 0.25);
   will-change: transform;
   animation: winter-fall linear infinite;
 }

@@ -107,32 +107,37 @@ export default function SuperAppPage() {
   const loadAllData = useCallback(async () => {
     try {
       setErrorMsg("");
-      const [me, segs, feed, cats, prods, crt, ords, arts, cal, chat, tools, news, bdg] =
-        await Promise.all([
-          apiRequest<UserProfile>("/api/auth/me"),
-          apiRequest<SegmentOption[]>("/api/profile/segments"),
-          apiRequest<HomeFeed>("/api/content/home"),
-          apiRequest<Category[]>("/api/shop/categories"),
-          apiRequest<Product[]>("/api/shop/products"),
-          apiRequest<CartSummary>("/api/shop/cart"),
-          apiRequest<Order[]>("/api/shop/orders"),
-          apiRequest<Article[]>("/api/content/articles"),
-          apiRequest<{ age: string; segment: string; milestone: string; tip: string }[]>(
-            "/api/content/dev-calendar"
-          ),
-          apiRequest<AIChatMessage[]>("/api/ai/chat"),
-          apiRequest<AITool[]>("/api/ai/tools"),
-          apiRequest<AINews[]>("/api/ai/news"),
-          apiRequest<BudgetSummary>("/api/ai/budget"),
-        ]);
+      // Stage 1: Critical above-the-fold data (renders Home immediately)
+      const [me, segs, feed, crt] = await Promise.all([
+        apiRequest<UserProfile>("/api/auth/me"),
+        apiRequest<SegmentOption[]>("/api/profile/segments"),
+        apiRequest<HomeFeed>("/api/content/home"),
+        apiRequest<CartSummary>("/api/shop/cart"),
+      ]);
 
       setUser(me);
       setSegments(segs);
       if (!me.segment) setShowOnboarding(true);
       setHomeFeed(feed);
+      setCart(crt);
+
+      // Stage 2: Secondary tabs loaded smoothly in background without blocking first paint
+      const [cats, prods, ords, arts, cal, chat, tools, news, bdg] = await Promise.all([
+        apiRequest<Category[]>("/api/shop/categories"),
+        apiRequest<Product[]>("/api/shop/products"),
+        apiRequest<Order[]>("/api/shop/orders"),
+        apiRequest<Article[]>("/api/content/articles"),
+        apiRequest<{ age: string; segment: string; milestone: string; tip: string }[]>(
+          "/api/content/dev-calendar"
+        ),
+        apiRequest<AIChatMessage[]>("/api/ai/chat"),
+        apiRequest<AITool[]>("/api/ai/tools"),
+        apiRequest<AINews[]>("/api/ai/news"),
+        apiRequest<BudgetSummary>("/api/ai/budget"),
+      ]);
+
       setCategories(cats);
       setProducts(prods);
-      setCart(crt);
       setOrders(ords);
       setArticles(arts);
       setDevCalendar(cal);

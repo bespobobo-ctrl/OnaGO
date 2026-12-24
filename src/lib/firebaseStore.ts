@@ -159,42 +159,85 @@ const SEED_CATEGORIES: (Category & { sortOrder: number })[] = [
   { id: 7, slug: "talimiy-mahsulotlar", name: "Ta’limiy mahsulotlar", icon: "📚", description: "Kitoblar va rivojlantiruvchi kartochkalar", sortOrder: 11 },
 ];
 
+let _cachedCats: (Category & { sortOrder: number })[] | null = null;
+let _cachedCatsAt = 0;
+let _inflightCats: Promise<(Category & { sortOrder: number })[]> | null = null;
+
+let _cachedProducts: Product[] | null = null;
+let _cachedProductsAt = 0;
+let _inflightProducts: Promise<Product[]> | null = null;
+
+const CACHE_TTL_MS = 60_000;
+
+function invalidateCatalogCache() {
+  _cachedCats = null;
+  _cachedCatsAt = 0;
+  _cachedProducts = null;
+  _cachedProductsAt = 0;
+}
+
 async function ensureSeededCategories(): Promise<(Category & { sortOrder: number })[]> {
   const db = getFirebaseDb();
   if (!db) return SEED_CATEGORIES;
-  const snap = await getDocs(query(collection(db, "categories"), orderBy("sortOrder", "asc")));
-  if (!snap.empty) {
-    return snap.docs.map((d) => d.data() as Category & { sortOrder: number });
-  }
-  const batch = writeBatch(db);
-  for (const cat of SEED_CATEGORIES) {
-    batch.set(doc(db, "categories", String(cat.id)), cat);
-  }
-  await batch.commit();
-  return SEED_CATEGORIES;
+  if (_cachedCats && Date.now() - _cachedCatsAt < CACHE_TTL_MS) return _cachedCats;
+  if (_inflightCats) return _inflightCats;
+
+  _inflightCats = (async () => {
+    const snap = await getDocs(query(collection(db, "categories"), orderBy("sortOrder", "asc")));
+    if (!snap.empty) {
+      const list = snap.docs.map((d) => d.data() as Category & { sortOrder: number });
+      _cachedCats = list;
+      _cachedCatsAt = Date.now();
+      return list;
+    }
+    const batch = writeBatch(db);
+    for (const cat of SEED_CATEGORIES) {
+      batch.set(doc(db, "categories", String(cat.id)), cat);
+    }
+    await batch.commit();
+    _cachedCats = SEED_CATEGORIES;
+    _cachedCatsAt = Date.now();
+    return SEED_CATEGORIES;
+  })().finally(() => {
+    _inflightCats = null;
+  });
+  return _inflightCats;
 }
 
 async function ensureSeededProducts(): Promise<Product[]> {
   const db = getFirebaseDb();
   if (!db) return [];
-  const snap = await getDocs(collection(db, "products"));
-  if (!snap.empty) {
-    return snap.docs
-      .map((d) => d.data() as Product & { createdAtMs?: number })
-      .sort((a, b) => (b.createdAtMs || b.id) - (a.createdAtMs || a.id));
-  }
-  const defaults = await handleStandaloneRequest<Product[]>("/api/shop/products");
-  const batch = writeBatch(db);
-  defaults.forEach((p, idx) => {
-    batch.set(doc(db, "products", String(p.id)), {
-      ...p,
-      delivery_info: DELIVERY_TEXT,
-      return_policy: "",
-      createdAtMs: Date.now() - idx * 1000,
+  if (_cachedProducts && Date.now() - _cachedProductsAt < CACHE_TTL_MS) return _cachedProducts;
+  if (_inflightProducts) return _inflightProducts;
+
+  _inflightProducts = (async () => {
+    const snap = await getDocs(collection(db, "products"));
+    if (!snap.empty) {
+      const list = snap.docs
+        .map((d) => d.data() as Product & { createdAtMs?: number })
+        .sort((a, b) => (b.createdAtMs || b.id) - (a.createdAtMs || a.id));
+      _cachedProducts = list;
+      _cachedProductsAt = Date.now();
+      return list;
+    }
+    const defaults = await handleStandaloneRequest<Product[]>("/api/shop/products");
+    const batch = writeBatch(db);
+    defaults.forEach((p, idx) => {
+      batch.set(doc(db, "products", String(p.id)), {
+        ...p,
+        delivery_info: DELIVERY_TEXT,
+        return_policy: "",
+        createdAtMs: Date.now() - idx * 1000,
+      });
     });
+    await batch.commit();
+    _cachedProducts = defaults;
+    _cachedProductsAt = Date.now();
+    return defaults;
+  })().finally(() => {
+    _inflightProducts = null;
   });
-  await batch.commit();
-  return defaults;
+  return _inflightProducts;
 }
 
 export async function fetchSellerTelegramFromFirebase(): Promise<string | null> {
@@ -366,6 +409,7 @@ export async function handleFirebaseRequest<T>(
       createdAtMs: Date.now(),
     };
     await setDoc(doc(db, "products", String(prod.id)), prod);
+    invalidateCatalogCache();
     return prod as T;
   }
 
@@ -426,12 +470,14 @@ export async function handleFirebaseRequest<T>(
       is_featured: typeof body.is_featured === "boolean" ? body.is_featured : prod.is_featured,
     };
     await setDoc(refDoc, updated, { merge: true });
+    invalidateCatalogCache();
     return updated as T;
   }
 
   if (path.startsWith("/api/admin/products/") && method === "DELETE") {
     const id = Number(path.split("/").pop());
     await deleteDoc(doc(db, "products", String(id)));
+    invalidateCatalogCache();
     return { deleted: true, id } as T;
   }
 
@@ -553,6 +599,7 @@ export async function handleFirebaseRequest<T>(
       }
     }
     await batch.commit();
+    invalidateCatalogCache();
     return order as T;
   }
 
