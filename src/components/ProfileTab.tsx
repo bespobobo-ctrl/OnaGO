@@ -256,162 +256,237 @@ export function ProfileTab({
     <motion.div
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      className="space-y-4 px-4 pb-8 pt-3"
+      className="space-y-4 px-4 pb-16 pt-3"
     >
-      {/* PREMIUM PROFILE HERO CARD */}
-      <section className="relative overflow-hidden rounded-[30px] blossom-hero specular-rim p-5 text-white space-y-4">
-        <div className="pointer-events-none absolute -right-10 -top-10 h-36 w-36 rounded-full bg-white/20 blur-2xl" />
+      {/* 2026 SPATIAL LIQUID GLASS MEMBERSHIP HERO CARD */}
+      <section className="relative overflow-hidden rounded-[32px] profile-luxury-card p-5 text-white space-y-4">
+        <div className="profile-luxury-shimmer" aria-hidden="true" />
+        <div className="pointer-events-none absolute -right-12 -top-12 h-40 w-40 rounded-full bg-white/20 blur-2xl" />
 
-        <div className="relative flex items-center gap-3.5">
-          <button
+        {/* TOP ROW: SVG PROGRESS RING AVATAR + IDENTITY + EDIT */}
+        <div className="relative flex items-start gap-3.5">
+          <motion.button
             type="button"
+            whileTap={{ scale: 0.94 }}
             onClick={() => {
               hapticSelect();
               setEditProfileOpen(true);
             }}
             aria-label="Profil rasmini o‘zgartirish"
-            className="relative shrink-0 active:scale-95 transition"
+            className="relative shrink-0 h-[68px] w-[68px] flex items-center justify-center"
           >
+            {/* Animated SVG VIP Level Ring */}
+            <svg
+              className="absolute inset-0 h-full w-full -rotate-90"
+              viewBox="0 0 68 68"
+              aria-hidden="true"
+            >
+              <circle
+                cx="34"
+                cy="34"
+                r="31"
+                fill="none"
+                stroke="rgba(255,255,255,0.22)"
+                strokeWidth="3"
+              />
+              <motion.circle
+                cx="34"
+                cy="34"
+                r="31"
+                fill="none"
+                stroke="#ffffff"
+                strokeWidth="3"
+                strokeLinecap="round"
+                strokeDasharray={2 * Math.PI * 31}
+                initial={{ strokeDashoffset: 2 * Math.PI * 31 }}
+                animate={{
+                  strokeDashoffset:
+                    2 * Math.PI * 31 * (1 - Math.min(100, Math.max(8, vip.progressPercent)) / 100),
+                }}
+                transition={{ duration: 0.9, ease: "easeOut" }}
+              />
+            </svg>
+
             {user.photo_url ? (
               <img
                 src={user.photo_url}
                 alt={displayName}
-                className="h-14 w-14 rounded-full object-cover ring-2 ring-white/80 shadow-md"
+                className="h-[54px] w-[54px] rounded-full object-cover shadow-md"
               />
             ) : (
-              <div className="flex h-14 w-14 items-center justify-center rounded-full bg-white/22 text-xl font-extrabold text-white ring-2 ring-white/60 backdrop-blur-md">
+              <div className="flex h-[54px] w-[54px] items-center justify-center rounded-full bg-white/22 text-xl font-extrabold text-white backdrop-blur-md">
                 {displayName.charAt(0).toUpperCase()}
               </div>
             )}
-            <span className="absolute -bottom-0.5 -right-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-white text-[var(--app-primary)] shadow">
+            <span className="absolute bottom-0 right-0 flex h-5 w-5 items-center justify-center rounded-full bg-white text-[var(--app-primary)] shadow-md">
               <Camera className="w-3 h-3" />
             </span>
-          </button>
+          </motion.button>
 
-          <div className="flex-1 min-w-0">
-            <div className="inline-flex items-center gap-1 rounded-full bg-white/20 px-2.5 py-0.5 text-[10px] font-extrabold backdrop-blur-md">
-              <span>{vip.badge}</span>
-              <span>{vip.name}</span>
-              <span className="opacity-80">• {vip.multiplier}×</span>
+          <div className="flex-1 min-w-0 space-y-1">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="inline-flex items-center gap-1 rounded-full bg-white/20 px-2.5 py-0.5 text-[10px] font-extrabold ring-1 ring-white/25 backdrop-blur-md">
+                <span>{vip.badge}</span>
+                <span>{vip.name}</span>
+                <span className="opacity-85">• {vip.multiplier}×</span>
+              </span>
+              {currentSeg && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-black/20 px-2 py-0.5 text-[10px] font-bold text-white/90">
+                  <span>{currentSeg.emoji}</span>
+                  <span className="truncate max-w-[110px]">{currentSeg.label}</span>
+                </span>
+              )}
             </div>
-            <h1 className="mt-1 text-lg font-extrabold tracking-tight truncate">{displayName}</h1>
-            <div className="text-[11px] text-white/85 truncate">
-              {user.username ? `@${user.username} • ` : ""}
-              {currentSeg ? `${currentSeg.emoji} ${currentSeg.label}` : "Onalik bosqichi tanlanmagan"}
+
+            <h1 className="text-[19px] font-extrabold tracking-tight leading-tight truncate">
+              {displayName}
+            </h1>
+
+            <div className="flex items-center gap-2 flex-wrap">
+              {user.username && (
+                <span className="text-[11px] font-semibold text-white/80">
+                  @{user.username}
+                </span>
+              )}
+              {user.is_phone_verified && user.phone_number ? (
+                <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-black/26 px-2.5 py-0.5 text-[10px] font-bold text-white ring-1 ring-emerald-300/40">
+                  <ShieldCheck className="w-3 h-3 shrink-0 text-emerald-300" />
+                  <span>{user.phone_number}</span>
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  disabled={verifyingPhone}
+                  onClick={handleVerifyViaTelegram}
+                  className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-white/22 px-2.5 py-0.5 text-[10px] font-extrabold text-white ring-1 ring-white/30 active:scale-95 transition"
+                >
+                  <Send className="w-2.5 h-2.5" />
+                  <span>{verifyingPhone ? "Tekshirilmoqda..." : "Raqamni tasdiqlash"}</span>
+                </button>
+              )}
             </div>
-            {user.is_phone_verified && user.phone_number ? (
-              <div className="mt-1 inline-flex items-center gap-1 rounded-full bg-emerald-400/25 px-2 py-0.5 text-[10px] font-bold text-white backdrop-blur-md">
-                <ShieldCheck className="w-3 h-3 text-emerald-200" />
-                <span>{user.phone_number} • Tasdiqlangan</span>
-              </div>
-            ) : (
-              <button
-                type="button"
-                disabled={verifyingPhone}
-                onClick={handleVerifyViaTelegram}
-                className="mt-1 inline-flex items-center gap-1 rounded-full bg-white/22 px-2.5 py-0.5 text-[10px] font-extrabold text-white backdrop-blur-md active:scale-95 transition"
-              >
-                <Send className="w-2.5 h-2.5" />
-                <span>{verifyingPhone ? "Tekshirilmoqda..." : "Telegram raqamni tasdiqlash"}</span>
-              </button>
-            )}
           </div>
 
-          <button
+          <motion.button
             type="button"
+            whileTap={{ scale: 0.9 }}
             onClick={() => {
               hapticSelect();
               setEditProfileOpen(true);
             }}
             aria-label="Profilni tahrirlash"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/20 text-white backdrop-blur-md active:scale-90 transition"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/18 text-white ring-1 ring-white/25 backdrop-blur-md"
           >
             <Pencil className="w-4 h-4" />
-          </button>
+          </motion.button>
         </div>
 
         {/* Psychological Archetype Strip */}
         {psychLabel && (
-          <div className="relative flex items-center gap-2 rounded-2xl bg-white/15 px-3 py-2 text-[11px] backdrop-blur-md">
+          <div className="relative flex items-center gap-2 rounded-2xl bg-black/18 px-3 py-2 text-[11px] ring-1 ring-white/12">
             <Sparkles className="w-3.5 h-3.5 shrink-0 text-amber-200" />
-            <span className="truncate font-semibold">{psychLabel}</span>
+            <span className="truncate font-semibold text-white/95">{psychLabel}</span>
           </div>
         )}
 
-        {/* Dual Balance Pills: Qor Parcha + Bonus */}
-        <div className="relative grid grid-cols-2 gap-2">
-          <button
+        {/* SPATIAL BENTO WALLET TILES: QOR PARCHA + CASHBACK */}
+        <div className="relative grid grid-cols-2 gap-2.5">
+          <motion.button
             type="button"
+            whileTap={{ scale: 0.96 }}
             onClick={() => {
               hapticSelect();
               setSnowOpen(true);
             }}
-            className="flex items-center justify-between rounded-2xl bg-white/20 px-3.5 py-2.5 text-left backdrop-blur-md active:scale-[0.98] transition"
+            className="flex items-center justify-between rounded-[22px] bg-white/18 px-3.5 py-3 text-left ring-1 ring-white/25 backdrop-blur-md"
           >
             <div>
-              <div className="text-[9px] font-bold uppercase tracking-wider text-white/80">
+              <div className="text-[9.5px] font-bold uppercase tracking-wider text-white/80">
                 Qor parcha
               </div>
-              <div className="text-sm font-extrabold">{wallet.balance} ❄️</div>
+              <div className="mt-0.5 text-[16px] font-extrabold leading-none">
+                {wallet.balance} ❄️
+              </div>
+              <div className="mt-1 text-[9.5px] font-bold text-white/85">Sovg‘alar →</div>
             </div>
-            <Snowflake className="w-4 h-4 text-white/90" />
-          </button>
+            <div className="flex h-9 w-9 items-center justify-center rounded-2xl bg-white/18">
+              <Snowflake className="w-4 h-4 text-white" />
+            </div>
+          </motion.button>
 
-          <div className="flex items-center justify-between rounded-2xl bg-white/16 px-3.5 py-2.5 backdrop-blur-md">
+          <div className="flex items-center justify-between rounded-[22px] bg-black/18 px-3.5 py-3 ring-1 ring-white/15 backdrop-blur-md">
             <div>
-              <div className="text-[9px] font-bold uppercase tracking-wider text-white/80">
+              <div className="text-[9.5px] font-bold uppercase tracking-wider text-white/75">
                 Cashback bonus
               </div>
-              <div className="text-sm font-extrabold">{formatUZS(user.bonus_points)}</div>
+              <div className="mt-0.5 text-[15px] font-extrabold leading-none">
+                {formatUZS(user.bonus_points)}
+              </div>
+              <div className="mt-1 text-[9.5px] font-semibold text-amber-200">Xaridga tayyor</div>
             </div>
-            <Award className="w-4 h-4 text-amber-200" />
+            <div className="flex h-9 w-9 items-center justify-center rounded-2xl bg-amber-300/20">
+              <Award className="w-4 h-4 text-amber-200" />
+            </div>
           </div>
         </div>
 
-        {/* VIP Tier Progress Bar */}
+        {/* LUMINOUS VIP TIER PROGRESS */}
         {vip.nextTierName && vip.nextTierAt && (
-          <div className="relative space-y-1">
-            <div className="flex justify-between text-[10px] font-semibold text-white/85">
-              <span>Keyingi daraja: {vip.nextTierName}</span>
+          <div className="relative space-y-1.5">
+            <div className="flex items-center justify-between text-[10.5px] font-bold text-white/90">
               <span>
+                Yana {Math.max(0, vip.nextTierAt - wallet.lifetimeEarned)} ❄️ →{" "}
+                <strong>{vip.nextTierName}</strong>
+              </span>
+              <span className="tabular-nums opacity-90">
                 {wallet.lifetimeEarned}/{vip.nextTierAt} ❄️
               </span>
             </div>
-            <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/25">
-              <div
-                className="h-full rounded-full bg-white transition-all duration-500"
-                style={{ width: `${vip.progressPercent}%` }}
+            <div className="h-2 w-full overflow-hidden rounded-full bg-black/22 p-0.5">
+              <motion.div
+                initial={{ width: 0 }}
+                animate={{ width: `${Math.min(100, Math.max(4, vip.progressPercent))}%` }}
+                transition={{ duration: 0.8, ease: "easeOut" }}
+                className="h-full rounded-full bg-gradient-to-r from-white/90 via-white to-amber-100 shadow-[0_0_12px_rgba(255,255,255,0.75)]"
               />
             </div>
           </div>
         )}
       </section>
 
-      {/* 4 CLEAN SEGMENTED SUB-TABS */}
-      <div className="grid grid-cols-4 gap-1 rounded-full card-surface p-1">
+      {/* 2026 SPRING SHARED-ELEMENT SEGMENTED TABS */}
+      <div className="grid grid-cols-4 gap-1 rounded-full card-surface p-1.5">
         {[
           { id: "useful", label: "Foydali", icon: Sparkles },
           { id: "orders", label: `Xarid (${totalOrdersCount})`, icon: Package },
           { id: "budget", label: "Budjet", icon: Wallet },
           { id: "settings", label: "Sozlama", icon: Settings },
-        ].map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => {
-              hapticSelect();
-              setSubTab(t.id as "useful" | "orders" | "budget" | "settings");
-            }}
-            className={`flex items-center justify-center gap-1 rounded-full py-2 text-[10.5px] font-bold transition ${
-              subTab === t.id
-                ? "bg-[var(--app-ink)] text-[var(--app-ink-contrast)] shadow-sm"
-                : "text-[var(--app-muted)]"
-            }`}
-          >
-            <t.icon className="w-3 h-3 shrink-0" />
-            <span className="truncate">{t.label}</span>
-          </button>
-        ))}
+        ].map((t) => {
+          const active = subTab === t.id;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => {
+                hapticSelect();
+                setSubTab(t.id as "useful" | "orders" | "budget" | "settings");
+              }}
+              className={`relative flex items-center justify-center gap-1 rounded-full py-2 text-[10.5px] font-extrabold transition-colors ${
+                active ? "text-[var(--app-ink-contrast)]" : "text-[var(--app-muted)]"
+              }`}
+            >
+              {active && (
+                <motion.span
+                  layoutId="profileActivePill"
+                  transition={{ type: "spring", stiffness: 430, damping: 32 }}
+                  className="absolute inset-0 rounded-full bg-[var(--app-ink)] shadow-md"
+                />
+              )}
+              <t.icon className="relative z-10 w-3 h-3 shrink-0" />
+              <span className="relative z-10 truncate">{t.label}</span>
+            </button>
+          );
+        })}
       </div>
 
       {/* SUB-TAB 0: FOYDALI ONA (QUESTS + SNOWFLAKES + ADVICE POSTS) */}

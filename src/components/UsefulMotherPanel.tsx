@@ -236,43 +236,46 @@ export function UsefulMotherPanel({
       </AnimatePresence>
 
       {/* COMPACT BENTO: FOYDALI ONA RANK + QUICK POST BUTTON */}
-      <div className="card-surface winter-card-frost rounded-[24px] p-3.5 space-y-2.5">
-        <div className="flex items-center justify-between gap-2.5">
-          <div className="min-w-0">
-            <div className="inline-flex items-center gap-1 text-[10px] font-extrabold text-[var(--app-primary)]">
-              <Award className="w-3 h-3" />
+      <div className="card-surface rounded-[26px] p-4 space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0 space-y-0.5">
+            <div className="inline-flex items-center gap-1.5 text-[10.5px] font-extrabold text-[var(--app-primary)]">
+              <Award className="w-3.5 h-3.5" />
               <span>{rank.title}</span>
               <span className="text-[var(--app-muted)] font-semibold">
                 • {state.impactPoints} ball
               </span>
             </div>
-            <div className="mt-0.5 text-xs font-extrabold truncate">
-              Maslahat ulashing va qor parcha yig‘ing
+            <div className="text-[13px] font-extrabold leading-snug">
+              Tajribangizni ulashing va +25 ❄️ oling
             </div>
           </div>
 
-          <button
+          <motion.button
             type="button"
+            whileTap={{ scale: 0.94 }}
             onClick={() => {
               hapticImpact("medium");
               setComposerOpen(true);
             }}
-            className="shrink-0 inline-flex items-center gap-1 rounded-full blossom-hero specular-rim px-3 py-2 text-[11px] font-extrabold text-white active:scale-95 transition"
+            className="shrink-0 inline-flex items-center gap-1.5 rounded-full blossom-hero specular-rim px-3.5 py-2.5 text-[11px] font-extrabold text-white shadow-md"
           >
             <Feather className="w-3.5 h-3.5" />
             <span>Post +25</span>
-          </button>
+          </motion.button>
         </div>
 
         {rank.nextTitle && rank.nextAt && (
-          <div className="flex items-center gap-2">
-            <div className="h-1.5 flex-1 overflow-hidden rounded-full soft-surface">
-              <div
-                className="h-full rounded-full bg-[var(--app-primary)] transition-all duration-500"
-                style={{ width: `${rank.progress}%` }}
+          <div className="flex items-center gap-2.5">
+            <div className="h-2 flex-1 overflow-hidden rounded-full soft-surface">
+              <motion.div
+                initial={{ width: 0 }}
+                animate={{ width: `${Math.max(6, rank.progress)}%` }}
+                transition={{ duration: 0.7, ease: "easeOut" }}
+                className="h-full rounded-full blossom-hero"
               />
             </div>
-            <span className="text-[10px] font-bold text-[var(--app-muted)] shrink-0">
+            <span className="text-[10px] font-bold text-[var(--app-muted)] shrink-0 tabular-nums">
               {rank.nextTitle} ({state.impactPoints}/{rank.nextAt})
             </span>
           </div>
@@ -303,12 +306,15 @@ export function UsefulMotherPanel({
           </button>
         </div>
 
-        <div className="flex gap-2.5 overflow-x-auto no-scrollbar snap-x snap-mandatory pb-1 -mx-4 px-4">
+        <div className="flex gap-2.5 overflow-x-auto no-scrollbar snap-x snap-mandatory pb-1.5 -mx-4 px-4">
           {carouselQuests.map((q) => (
-            <div
+            <motion.div
               key={q.id}
-              className={`snap-start shrink-0 w-[216px] card-surface rounded-[22px] p-3 flex flex-col justify-between gap-2.5 ${
-                q.isReady && !q.isClaimed ? "ring-1 ring-[var(--app-primary)]/45" : ""
+              whileTap={{ scale: 0.97 }}
+              className={`snap-start shrink-0 w-[224px] card-surface rounded-[24px] p-3.5 flex flex-col justify-between gap-3 ${
+                q.isReady && !q.isClaimed
+                  ? "ring-1 ring-[var(--app-primary)]/55 shadow-[0_12px_28px_-12px_rgba(240,126,165,0.45)]"
+                  : ""
               }`}
             >
               <div className="space-y-1">
@@ -346,7 +352,7 @@ export function UsefulMotherPanel({
                   Bajarish →
                 </button>
               )}
-            </div>
+            </motion.div>
           ))}
         </div>
       </div>
