@@ -378,6 +378,10 @@ export default function SuperAppPage() {
             setSelectedProduct(p);
             setActiveTab("shop");
           }}
+          onNavigateAi={() => {
+            setSelectedArticle(null);
+            setActiveTab("ai");
+          }}
         />
       )}
 
