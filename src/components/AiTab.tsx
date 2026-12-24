@@ -34,45 +34,123 @@ interface Props {
 
 type AiMode = "general" | "story" | "menu" | "income";
 
-const AI_MODES: { id: AiMode; label: string; emoji: string; prompts: string[] }[] = [
+const AI_MODES: {
+  id: AiMode;
+  label: string;
+  emoji: string;
+  headline: string;
+  prompts: { emoji: string; title: string; query: string }[];
+}[] = [
   {
     id: "general",
     label: "Umumiy",
     emoji: "🌷",
+    headline: "Bugun sizga qanday yordam beray?",
     prompts: [
-      "3 yoshli bolam uchun qanday o‘yinlar foydali?",
-      "Bolam injiqlik qilsa qanday tinchlantiray?",
-      "Kundalik rejamni qanday oson tuzay?",
+      {
+        emoji: "🧸",
+        title: "Foydali o‘yinlar",
+        query: "3 yoshli bolam uchun qanday o‘yinlar foydali?",
+      },
+      {
+        emoji: "🌙",
+        title: "Bola tinchlantirish",
+        query: "Bolam injiqlik qilsa qanday tinchlantiray?",
+      },
+      {
+        emoji: "📅",
+        title: "Kunlik reja",
+        query: "Kundalik rejamni qanday oson tuzay?",
+      },
+      {
+        emoji: "🎁",
+        title: "Sovg‘a tanlash",
+        query: "2 yoshli bola uchun eng yaxshi foydali sovg‘a nima?",
+      },
     ],
   },
   {
     id: "story",
     label: "Ertakchi",
     emoji: "📖",
+    headline: "Farzandingiz uchun qanday ertak yozay?",
     prompts: [
-      "3 yoshli qizim uchun tinchlantiruvchi kechki ertak yozib ber",
-      "Jasur quyoncha haqida qisqa tarbiyaviy ertak",
-      "Uyqu oldidan aytiladigan mehribon ertak yoz",
+      {
+        emoji: "✨",
+        title: "Uxlash oldi ertak",
+        query: "3 yoshli qizim uchun tinchlantiruvchi kechki ertak yozib ber",
+      },
+      {
+        emoji: "🐰",
+        title: "Quyoncha haqida",
+        query: "Jasur quyoncha haqida qisqa tarbiyaviy ertak yoz",
+      },
+      {
+        emoji: "❄️",
+        title: "Qishki ertak",
+        query: "Mehribon qorparcha haqida iliq qishki ertak yozib ber",
+      },
+      {
+        emoji: "🦁",
+        title: "Botirlik ertagi",
+        query: "Qo‘rqmas kichkina shercha haqida tarbiyaviy ertak",
+      },
     ],
   },
   {
     id: "menu",
     label: "Taomnoma",
     emoji: "🍽️",
+    headline: "Oila uchun qanday taomnoma tuzamiz?",
     prompts: [
-      "3 kunlik oilaviy taomnoma va bozor ro‘yxatini tuzib ber",
-      "2 yoshli bola uchun foydali nonushta g‘oyalari",
-      "Tez tayyorlanadigan kechki ovqat g‘oyasi",
+      {
+        emoji: "🛒",
+        title: "3 kunlik menyu",
+        query: "3 kunlik oilaviy taomnoma va bozor ro‘yxatini tuzib ber",
+      },
+      {
+        emoji: "🥣",
+        title: "Bola nonushtasi",
+        query: "2 yoshli bola uchun foydali nonushta g‘oyalari",
+      },
+      {
+        emoji: "🍲",
+        title: "Tez kechki ovqat",
+        query: "30 daqiqada tayyorlanadigan foydali kechki ovqat",
+      },
+      {
+        emoji: "🥗",
+        title: "Sog‘lom tamaddi",
+        query: "Emizikli ona uchun foydali va tez tamaddilar",
+      },
     ],
   },
   {
     id: "income",
     label: "Daromad",
     emoji: "💼",
+    headline: "Uyda daromad topish rejasini tuzamizmi?",
     prompts: [
-      "Uyda turib telefon orqali qanday daromad topsam bo‘ladi?",
-      "Telegram kanal ochib pul topish bo‘yicha 7 kunlik reja",
-      "AI yordamida uyda bajarish mumkin bo‘lgan ishlar",
+      {
+        emoji: "📱",
+        title: "Telefondan daromad",
+        query: "Uyda turib telefon orqali qanday daromad topsam bo‘ladi?",
+      },
+      {
+        emoji: "📣",
+        title: "Telegram kanal",
+        query: "Telegram kanal ochib pul topish bo‘yicha 7 kunlik reja",
+      },
+      {
+        emoji: "🤖",
+        title: "AI bilan ish",
+        query: "AI yordamida uyda bajarish mumkin bo‘lgan ishlar",
+      },
+      {
+        emoji: "🧁",
+        title: "Uy biznesi",
+        query: "Uyda kichik biznes boshlash uchun eng kam xarajatli g‘oyalar",
+      },
     ],
   },
 ];
@@ -337,60 +415,80 @@ export function AiTab({ chatMessages, aiTools, aiNews, onChatUpdated }: Props) {
       </div>
 
       {/* =================================================================== */}
-      {/* TAB 1: PRO AI ASSISTANT (4 MODES + VOICE + TTS + COPY + AUTO-SCROLL)*/}
+      {/* TAB 1: 2026 FLAGSHIP OBSIDIAN-GLASS AI CHAT (CLAUDE / GEMINI STYLE) */}
       {/* =================================================================== */}
       {subTab === "assistant" && (
-        <div className="space-y-3">
-          {/* 4 Smart Mode Pills */}
-          <div className="grid grid-cols-4 gap-1.5">
-            {AI_MODES.map((m) => {
-              const active = mode === m.id;
-              return (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => {
-                    hapticSelect();
-                    setMode(m.id);
-                    setShowPrompts(true);
-                  }}
-                  className={`rounded-2xl py-2 px-1.5 text-center transition ${
-                    active
-                      ? "blossom-hero text-white shadow-md"
-                      : "card-surface text-[var(--app-muted)]"
-                  }`}
-                >
-                  <div className="text-base leading-none">{m.emoji}</div>
-                  <div className="mt-1 text-[10px] font-extrabold truncate">{m.label}</div>
-                </button>
-              );
-            })}
-          </div>
+        <div className="space-y-2.5">
+          {/* Sleek Frosted Glass Chat Container */}
+          <div className="relative overflow-hidden rounded-[30px] card-surface flex flex-col">
+            {/* Subtle Ambient Top Aurora (high contrast, zero eye strain) */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -top-16 left-1/2 -translate-x-1/2 h-36 w-64 rounded-full bg-[var(--app-primary)]/18 blur-3xl"
+            />
 
-          {/* Medical Safety Notice */}
-          <div className="flex items-start gap-2 rounded-2xl card-surface px-3.5 py-2.5 text-[11px] text-[var(--app-muted)]">
-            <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5 text-[var(--app-amber)]" />
-            <span>
-              <strong className="text-[var(--app-text)]">Xavfsizlik:</strong> OnaAI tibbiy tashxis
-              qo‘ymaydi va dori tavsiya qilmaydi. Salomatlik masalasida shifokorga murojaat qiling.
-            </span>
-          </div>
+            {/* Integrated Compact Mode Switcher Bar */}
+            <div className="relative flex items-center gap-1.5 overflow-x-auto no-scrollbar px-3.5 pt-3 pb-2.5 border-b border-[var(--app-border-subtle)]">
+              {AI_MODES.map((m) => {
+                const active = mode === m.id;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => {
+                      hapticSelect();
+                      setMode(m.id);
+                    }}
+                    className={`shrink-0 inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-[11px] font-extrabold transition ${
+                      active
+                        ? "blossom-hero text-white shadow-sm"
+                        : "soft-surface text-[var(--app-muted)]"
+                    }`}
+                  >
+                    <span>{m.emoji}</span>
+                    <span>{m.label}</span>
+                  </button>
+                );
+              })}
+            </div>
 
-          {/* 2026 Spatial Frosted Chat Canvas */}
-          <div className="relative overflow-hidden rounded-[32px] profile-luxury-card p-4 text-white">
-            <div className="pointer-events-none absolute -right-12 -top-12 h-40 w-40 rounded-full bg-white/20 blur-2xl" />
-
-            <div className="relative space-y-3 min-h-[260px] max-h-[390px] overflow-y-auto no-scrollbar pr-0.5">
+            {/* Messages Area */}
+            <div className="relative px-4 py-4 min-h-[340px] max-h-[440px] overflow-y-auto no-scrollbar space-y-3.5">
               {chatMessages.length === 0 ? (
-                <div className="py-5 space-y-3">
-                  <div className="flex items-start gap-2.5">
-                    <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full ai-orb">
-                      <Sparkles className="w-4 h-4 text-[#b64068]" />
+                <div className="py-3 flex flex-col items-center text-center space-y-4">
+                  {/* Centered Luminous AI Orb */}
+                  <div className="relative flex h-14 w-14 items-center justify-center rounded-full ai-orb shadow-lg">
+                    <Sparkles className="w-6 h-6 text-[#b64068]" />
+                  </div>
+
+                  <div className="space-y-1 max-w-[260px]">
+                    <div className="text-[15px] font-extrabold tracking-tight leading-snug">
+                      {activeModeMeta.headline}
                     </div>
-                    <div className="rounded-2xl rounded-tl-md bg-white/20 px-3.5 py-3 text-xs leading-relaxed backdrop-blur-md border border-white/25">
-                      Assalomu alaykum! 🌷 Hozir <strong>{activeModeMeta.emoji} {activeModeMeta.label}</strong>{" "}
-                      rejimi faol. Yozing yoki mikrofon tugmasini bosib ovozda so‘rang!
-                    </div>
+                    <p className="text-[11px] text-[var(--app-muted)]">
+                      Quyidagi tayyor mavzulardan birini bosing yoki ovozda so‘rang
+                    </p>
+                  </div>
+
+                  {/* Clean 2x2 Tactile Prompt Grid (Zero clipping, zero empty void) */}
+                  <div className="w-full grid grid-cols-2 gap-2 pt-1 text-left">
+                    {activeModeMeta.prompts.map((p) => (
+                      <motion.button
+                        key={p.title}
+                        type="button"
+                        whileTap={{ scale: 0.96 }}
+                        onClick={() => sendMessage(p.query)}
+                        className="rounded-2xl soft-surface p-3 space-y-1 border border-[var(--app-border-subtle)] hover:border-[var(--app-primary)]/40 transition"
+                      >
+                        <div className="text-base leading-none">{p.emoji}</div>
+                        <div className="text-[11.5px] font-extrabold leading-tight">
+                          {p.title}
+                        </div>
+                        <div className="text-[10px] text-[var(--app-muted)] line-clamp-2 leading-snug">
+                          {p.query}
+                        </div>
+                      </motion.button>
+                    ))}
                   </div>
                 </div>
               ) : (
@@ -398,9 +496,9 @@ export function AiTab({ chatMessages, aiTools, aiNews, onChatUpdated }: Props) {
                   {chatMessages.map((msg) => (
                     <motion.div
                       key={msg.id}
-                      initial={{ opacity: 0, y: 10, scale: 0.98 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      className={`flex items-start gap-2 ${
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      className={`flex items-start gap-2.5 ${
                         msg.role === "user" ? "justify-end" : "justify-start"
                       }`}
                     >
@@ -409,12 +507,13 @@ export function AiTab({ chatMessages, aiTools, aiNews, onChatUpdated }: Props) {
                           <Sparkles className="w-3.5 h-3.5 text-[#b64068]" />
                         </div>
                       )}
-                      <div className="max-w-[84%] space-y-1">
+
+                      <div className="max-w-[85%] space-y-1.5">
                         <div
-                          className={`rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed whitespace-pre-line ${
+                          className={`rounded-[20px] px-3.5 py-2.5 text-[12.5px] leading-relaxed whitespace-pre-line ${
                             msg.role === "user"
-                              ? "bg-white text-[#1f161a] font-semibold rounded-br-md shadow-md"
-                              : "bg-black/22 text-white backdrop-blur-md border border-white/20 rounded-bl-md"
+                              ? "blossom-hero text-white font-semibold rounded-br-md shadow-sm"
+                              : "soft-surface text-[var(--app-text)] border border-[var(--app-border-subtle)] rounded-bl-md"
                           }`}
                         >
                           {msg.content}
@@ -425,12 +524,12 @@ export function AiTab({ chatMessages, aiTools, aiNews, onChatUpdated }: Props) {
                             <button
                               type="button"
                               onClick={() => handleCopyMessage(msg)}
-                              className="inline-flex items-center gap-1 rounded-full bg-white/16 px-2 py-0.5 text-[10px] font-bold text-white/90 active:scale-95 transition"
+                              className="inline-flex items-center gap-1 rounded-full soft-surface px-2.5 py-1 text-[10px] font-bold text-[var(--app-muted)] active:scale-95 transition"
                             >
                               {copiedId === msg.id ? (
                                 <>
-                                  <Check className="w-3 h-3 text-emerald-300" />
-                                  <span>Nusxalandi</span>
+                                  <Check className="w-3 h-3 text-[var(--app-sage)]" />
+                                  <span className="text-[var(--app-sage)]">Nusxalandi</span>
                                 </>
                               ) : (
                                 <>
@@ -442,12 +541,12 @@ export function AiTab({ chatMessages, aiTools, aiNews, onChatUpdated }: Props) {
                             <button
                               type="button"
                               onClick={() => handleSpeakMessage(msg)}
-                              className="inline-flex items-center gap-1 rounded-full bg-white/16 px-2 py-0.5 text-[10px] font-bold text-white/90 active:scale-95 transition"
+                              className="inline-flex items-center gap-1 rounded-full soft-surface px-2.5 py-1 text-[10px] font-bold text-[var(--app-muted)] active:scale-95 transition"
                             >
                               {speakingId === msg.id ? (
                                 <>
-                                  <VolumeX className="w-3 h-3 text-amber-200" />
-                                  <span>To‘xtatish</span>
+                                  <VolumeX className="w-3 h-3 text-[var(--app-primary)]" />
+                                  <span className="text-[var(--app-primary)]">Stop</span>
                                 </>
                               ) : (
                                 <>
@@ -465,73 +564,87 @@ export function AiTab({ chatMessages, aiTools, aiNews, onChatUpdated }: Props) {
               )}
 
               {sending && (
-                <div className="flex items-center gap-2 text-xs text-white/90 animate-pulse">
-                  <div className="h-6 w-6 rounded-full ai-orb" />
-                  <span>OnaAI javob tayyorlamoqda...</span>
+                <div className="flex items-center gap-2.5 text-xs text-[var(--app-muted)]">
+                  <div className="flex h-7 w-7 items-center justify-center rounded-full ai-orb animate-pulse">
+                    <Sparkles className="w-3.5 h-3.5 text-[#b64068]" />
+                  </div>
+                  <div className="rounded-2xl soft-surface px-3.5 py-2 font-semibold animate-pulse">
+                    OnaAI yozmoqda...
+                  </div>
                 </div>
               )}
               <div ref={messagesEndRef} />
             </div>
 
-            {/* Mode-Specific Quick Prompts */}
-            {showPrompts && (
-              <div className="relative mt-3 flex gap-1.5 overflow-x-auto no-scrollbar pb-1">
-                {activeModeMeta.prompts.map((prompt) => (
+            {/* Expandable Quick Prompts Drawer (only when chat has messages and toggled) */}
+            {chatMessages.length > 0 && showPrompts && (
+              <div className="relative px-3.5 pb-2 flex gap-1.5 overflow-x-auto no-scrollbar">
+                {activeModeMeta.prompts.map((p) => (
                   <button
-                    key={prompt}
+                    key={p.title}
                     type="button"
-                    onClick={() => sendMessage(prompt)}
-                    className="shrink-0 rounded-full bg-white/20 px-3 py-1.5 text-[11px] font-bold text-white backdrop-blur-md border border-white/25 active:scale-95 transition"
+                    onClick={() => sendMessage(p.query)}
+                    className="shrink-0 rounded-full soft-surface border border-[var(--app-border-subtle)] px-3 py-1.5 text-[10.5px] font-bold text-[var(--app-text)] active:scale-95 transition"
                   >
-                    {prompt}
+                    {p.emoji} {p.title}
                   </button>
                 ))}
               </div>
             )}
 
-            {/* Floating Pill Composer with Voice Mic */}
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                sendMessage(input);
-              }}
-              className="relative mt-3 flex items-center gap-1.5 rounded-full bg-white/22 p-1.5 backdrop-blur-xl border border-white/30"
-            >
-              <button
-                type="button"
-                onClick={() => setShowPrompts((s) => !s)}
-                aria-label="Tezkor savollar"
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/90 text-[#1f161a] active:scale-90 transition"
+            {/* Sleek Floating Composer Bar */}
+            <div className="relative p-3 pt-2 border-t border-[var(--app-border-subtle)]">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  sendMessage(input);
+                }}
+                className="flex items-center gap-1.5 rounded-full soft-surface p-1.5 border border-[var(--app-border-subtle)] focus-within:border-[var(--app-primary)]/50 transition"
               >
-                <Plus className="w-4 h-4" />
-              </button>
-              <input
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                placeholder={isListening ? "Gapiring, eshityapman..." : "Savolingizni yozing..."}
-                className="flex-1 min-w-0 bg-transparent px-1.5 text-xs text-white placeholder:text-white/75 outline-none"
-              />
-              <button
-                type="button"
-                onClick={handleVoiceInput}
-                aria-label="Ovozli savol"
-                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition ${
-                  isListening
-                    ? "bg-red-500 text-white animate-pulse shadow-md"
-                    : "bg-white/22 text-white"
-                }`}
-              >
-                {isListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
-              </button>
-              <button
-                type="submit"
-                disabled={sending || !input.trim()}
-                aria-label="Yuborish"
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#1f161a] text-white shadow-lg disabled:opacity-45 active:scale-90 transition"
-              >
-                <Send className="w-4 h-4" />
-              </button>
-            </form>
+                {chatMessages.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowPrompts((s) => !s)}
+                    aria-label="Tezkor savollar"
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full card-surface text-[var(--app-muted)] active:scale-90 transition"
+                  >
+                    <Plus className={`w-4 h-4 transition-transform ${showPrompts ? "rotate-45" : ""}`} />
+                  </button>
+                )}
+                <input
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  placeholder={isListening ? "Gapiring, eshityapman..." : "OnaAI’dan so‘rang..."}
+                  className="flex-1 min-w-0 bg-transparent px-2.5 text-xs font-medium outline-none placeholder:text-[var(--app-muted)]"
+                />
+                <button
+                  type="button"
+                  onClick={handleVoiceInput}
+                  aria-label="Ovozli savol"
+                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition ${
+                    isListening
+                      ? "bg-red-500 text-white animate-pulse shadow-md"
+                      : "card-surface text-[var(--app-primary)]"
+                  }`}
+                >
+                  {isListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+                </button>
+                <button
+                  type="submit"
+                  disabled={sending || !input.trim()}
+                  aria-label="Yuborish"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full blossom-hero text-white shadow-md disabled:opacity-40 active:scale-90 transition"
+                >
+                  <Send className="w-4 h-4" />
+                </button>
+              </form>
+            </div>
+          </div>
+
+          {/* Subtle 1-Line Safety Footer (ChatGPT / Gemini Standard) */}
+          <div className="flex items-center justify-center gap-1.5 px-2 text-[10px] text-[var(--app-muted)] text-center">
+            <ShieldAlert className="w-3 h-3 shrink-0 text-[var(--app-amber)]" />
+            <span>OnaAI tibbiy tashxis qo‘ymaydi • Salomatlik uchun shifokorga murojaat qiling</span>
           </div>
         </div>
       )}
