@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { BudgetSummary, Order, SegmentOption, UserProfile } from "@/lib/types";
 import { apiRequest, formatUZS } from "@/lib/api";
+import { getSellerTelegramUrl } from "@/lib/storeSettings";
 import {
   hapticImpact,
   hapticNotify,
@@ -546,10 +547,10 @@ export function ProfileTab({
 
                           <button
                             type="button"
-                            onClick={() => openExternalUrl(`https://t.me/${botUsername}`)}
+                            onClick={() => openExternalUrl(getSellerTelegramUrl())}
                             className="w-full inline-flex items-center justify-center gap-1.5 rounded-full soft-surface py-2 text-[11px] font-extrabold text-[var(--app-primary)]"
                           >
-                            <MessageCircleHeart className="w-3.5 h-3.5" /> Operator bilan bog‘lanish
+                            <MessageCircleHeart className="w-3.5 h-3.5" /> Telegram profilga yozish
                           </button>
                         </motion.div>
                       )}

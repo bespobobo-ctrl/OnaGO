@@ -44,6 +44,7 @@ import {
 } from "lucide-react";
 import { AdminStats, AINews, BackupLog, Category, Order, Product } from "@/lib/types";
 import { apiRequest, formatUZS } from "@/lib/api";
+import { getSellerTelegramUsername, saveSellerTelegramUsername } from "@/lib/storeSettings";
 import { hapticImpact, hapticNotify, hapticSelect } from "@/lib/telegram";
 import {
   loadSnowflakeWallet,
@@ -238,6 +239,8 @@ export function AdminPanel({
   const [catError, setCatError] = useState("");
   const [catDeleteId, setCatDeleteId] = useState<number | null>(null);
   const [catMoveTo, setCatMoveTo] = useState<number | null>(null);
+  const [zoomedPhoto, setZoomedPhoto] = useState<{ url: string; title: string } | null>(null);
+  const [sellerTgInput, setSellerTgInput] = useState<string>(() => getSellerTelegramUsername());
 
   const flashNotice = (msg: string) => {
     setNotice(msg);
@@ -1289,7 +1292,15 @@ export function AdminPanel({
                   >
                     {/* Top Visual Info */}
                     <div className="flex gap-3.5">
-                      <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-2xl">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          hapticSelect();
+                          setZoomedPhoto({ url: p.image_url, title: p.title });
+                        }}
+                        aria-label="Rasmni kattalashtirish"
+                        className="relative h-20 w-20 shrink-0 overflow-hidden rounded-2xl active:scale-95 transition"
+                      >
                         <img
                           src={p.image_url}
                           alt={p.title}
@@ -1300,7 +1311,7 @@ export function AdminPanel({
                             -{p.discount_percent}%
                           </span>
                         )}
-                      </div>
+                      </button>
 
                       <div className="flex-1 min-w-0 space-y-1">
                         <div className="flex items-center gap-1.5">
@@ -1784,6 +1795,45 @@ export function AdminPanel({
           animate={{ opacity: 1, y: 0 }}
           className="mt-4 space-y-4"
         >
+          {/* 0. SELLER TELEGRAM PROFILE SETTING */}
+          <section className="card-surface rounded-[28px] p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Phone className="w-4 h-4 text-[var(--app-primary)]" />
+                <h3 className="text-sm font-extrabold">Sotuvchi Telegram profili</h3>
+              </div>
+              <span className="text-[11px] font-bold text-[var(--app-sage)]">
+                @{getSellerTelegramUsername()}
+              </span>
+            </div>
+
+            <p className="text-xs text-[var(--app-muted)] leading-relaxed">
+              Mijozlar mahsulot ichidagi aloqa tugmasini bosganda aynan sizning Telegram
+              profilingizga o‘tadi.
+            </p>
+
+            <div className="flex gap-2">
+              <input
+                value={sellerTgInput}
+                onChange={(e) => setSellerTgInput(e.target.value)}
+                placeholder="@username (masalan: @malika_shop)"
+                className="flex-1 min-w-0 auth-input-glass rounded-2xl px-3.5 py-2.5 text-xs font-bold outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  const saved = saveSellerTelegramUsername(sellerTgInput);
+                  setSellerTgInput(saved);
+                  hapticNotify("success");
+                  flashNotice(`Telegram profil saqlandi: @${saved}`);
+                }}
+                className="shrink-0 rounded-full blossom-hero specular-rim px-4 py-2.5 text-xs font-extrabold text-white active:scale-95 transition"
+              >
+                Saqlash
+              </button>
+            </div>
+          </section>
+
           {/* 1. BACKUP & EXPORT */}
           <section className="card-surface rounded-[28px] p-4 space-y-3">
             <div className="flex items-center justify-between">
@@ -2555,6 +2605,40 @@ export function AdminPanel({
       </AnimatePresence>
 
       {/* ===================================================================== */}
+      {/* FULL-SCREEN IMAGE LIGHTBOX IN ADMIN */}
+      <AnimatePresence>
+        {zoomedPhoto && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setZoomedPhoto(null)}
+            className="fixed inset-0 z-[75] flex flex-col items-center justify-center bg-black/92 backdrop-blur-md p-4"
+          >
+            <button
+              type="button"
+              onClick={() => setZoomedPhoto(null)}
+              aria-label="Yopish"
+              className="absolute right-4 top-4 flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-white backdrop-blur-md"
+            >
+              <X className="w-5 h-5" />
+            </button>
+            <motion.img
+              initial={{ scale: 0.9, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.9, opacity: 0 }}
+              src={zoomedPhoto.url}
+              alt={zoomedPhoto.title}
+              onClick={(e) => e.stopPropagation()}
+              className="max-h-[82vh] max-w-full rounded-2xl object-contain shadow-2xl"
+            />
+            <div className="mt-3 text-center text-xs font-extrabold text-white/90 px-4">
+              {zoomedPhoto.title}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* FLOATING BOTTOM ADMIN GLASS DOCK (EASY THUMB REACH, NATIVE APP FEEL)  */}
       {/* ===================================================================== */}
       <nav

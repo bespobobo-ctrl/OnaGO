@@ -36,13 +36,17 @@ const SEGMENTS: SegmentOption[] = [
 ];
 
 const CATEGORIES: Category[] = [
+  { id: 8, slug: "kosmetika", name: "Kosmetika", icon: "💄", description: "Yuz va tana parvarishi hamda go‘zallik vositalari" },
+  { id: 9, slug: "ayollar-koylaklari", name: "Ayollar uchun ko‘ylaklar", icon: "👗", description: "Zamonaviy, qulay va nafis ayollar liboslari" },
+  { id: 10, slug: "ich-kiyimlar", name: "Ich kiyimlar", icon: "🎀", description: "Sifatli va qulay ayollar ich kiyimlari" },
+  { id: 11, slug: "soch-parvarishi", name: "Soch parvarishi", icon: "✨", description: "Shampun, niqob, moy va soch parvarish vositalari" },
+  { id: 6, slug: "uy-rozgor", name: "Uy-ro‘zg‘or", icon: "🏡", description: "Uy ishlarini yengillashtiruvchi buyumlar" },
   { id: 1, slug: "bolalar-kiyimlari", name: "Bolalar kiyimlari", icon: "👶", description: "100% paxta va mavsumiy kiyimlar" },
-  { id: 2, slug: "oyinchoqlar", name: "O'yinchoqlar", icon: "🧸", description: "Montessori va xavfsiz o'yinchoqlar" },
+  { id: 2, slug: "oyinchoqlar", name: "O‘yinchoqlar", icon: "🧸", description: "Montessori va xavfsiz o‘yinchoqlar" },
   { id: 3, slug: "bolalar-parvarishi", name: "Bolalar parvarishi", icon: "🧴", description: "Gipoallergen parvarish vositalari" },
   { id: 4, slug: "onalar-uchun", name: "Onalar uchun", icon: "🌷", description: "Onalar qulayligi va aksessuarlar" },
-  { id: 5, slug: "homiladorlik", name: "Homiladorlik", icon: "🤰", description: "Bo'lajak onalar uchun to'plamlar" },
-  { id: 6, slug: "uy-rozgor", name: "Uy-ro'zg'or", icon: "🏡", description: "Uy ishlarini yengillashtiruvchi buyumlar" },
-  { id: 7, slug: "talimiy-mahsulotlar", name: "Ta'limiy mahsulotlar", icon: "📚", description: "Kitoblar va rivojlantiruvchi kartochkalar" },
+  { id: 5, slug: "homiladorlik", name: "Homiladorlik", icon: "🤰", description: "Bo‘lajak onalar uchun to‘plamlar" },
+  { id: 7, slug: "talimiy-mahsulotlar", name: "Ta’limiy mahsulotlar", icon: "📚", description: "Kitoblar va rivojlantiruvchi kartochkalar" },
 ];
 
 const INITIAL_PRODUCTS: Product[] = [
@@ -399,6 +403,7 @@ interface LocalState {
   orders: Order[];
   adminOrders?: Order[];
   categories?: Category[];
+  categoriesV2Migrated?: boolean;
   chat: AIChatMessage[];
   budget: BudgetEntry[];
   news: AINews[];
@@ -522,7 +527,28 @@ function loadState(): LocalState {
         }
         if (!Array.isArray(parsed.categories) || parsed.categories.length === 0) {
           parsed.categories = CATEGORIES;
+          parsed.categoriesV2Migrated = true;
+        } else if (!parsed.categoriesV2Migrated) {
+          const prioritySlugs = [
+            "kosmetika",
+            "ayollar-koylaklari",
+            "ich-kiyimlar",
+            "soch-parvarishi",
+            "uy-rozgor",
+          ];
+          const priorityCats = CATEGORIES.filter((c) => prioritySlugs.includes(c.slug));
+          const existingBySlug = new Set(priorityCats.map((c) => c.slug));
+          const rest = parsed.categories.filter(
+            (c) => !existingBySlug.has(c.slug) && c.id !== 6
+          );
+          parsed.categories = [...priorityCats, ...rest];
+          parsed.categoriesV2Migrated = true;
         }
+        parsed.products = parsed.products.map((p) => ({
+          ...p,
+          delivery_info: "Yetkazib berish: 5–7 kun ichida",
+          return_policy: "",
+        }));
         return parsed;
       } catch {
         // reset
@@ -1084,8 +1110,8 @@ export async function handleStandaloneRequest<T>(path: string, options: RequestI
       image_url: String(body.image_url).trim(),
       gallery: [String(body.image_url).trim()],
       target_segments: Array.isArray(body.target_segments) ? body.target_segments : [],
-      delivery_info: "Toshkent bo'ylab 24 soatda, viloyatlarga 2-3 kunda",
-      return_policy: "7 kun ichida sifat tekshiruvi bilan qaytarish kafolati",
+      delivery_info: "Yetkazib berish: 5–7 kun ichida",
+      return_policy: "",
       is_featured: Boolean(body.is_featured ?? true),
       rating: 5.0,
       reviews_count: 1,

@@ -26,9 +26,11 @@ import {
   Snowflake,
   ArrowUp,
   CreditCard,
+  ZoomIn,
 } from "lucide-react";
 import { CartSummary, Category, Order, Product, UserProfile } from "@/lib/types";
 import { apiRequest, formatUZS } from "@/lib/api";
+import { getSellerTelegramUrl } from "@/lib/storeSettings";
 import {
   getTelegramWebApp,
   hapticImpact,
@@ -132,12 +134,20 @@ export function ShopTab({
   const [wallet, setWallet] = useState<SnowflakeWallet>(() => loadSnowflakeWallet());
   const [selectedCoupon, setSelectedCoupon] = useState<SnowflakeCoupon | null>(null);
   const [lastEarnedSnow, setLastEarnedSnow] = useState<number>(0);
+  const [zoomedImage, setZoomedImage] = useState<{ url: string; title: string } | null>(null);
+  const [sellerTgUrl, setSellerTgUrl] = useState<string>(() => getSellerTelegramUrl());
 
   useEffect(() => {
     setWallet(loadSnowflakeWallet());
+    setSellerTgUrl(getSellerTelegramUrl());
     const onSync = () => setWallet(loadSnowflakeWallet());
+    const onSellerSync = () => setSellerTgUrl(getSellerTelegramUrl());
     window.addEventListener("onalar-snowflake-updated", onSync);
-    return () => window.removeEventListener("onalar-snowflake-updated", onSync);
+    window.addEventListener("onalar-seller-tg-updated", onSellerSync);
+    return () => {
+      window.removeEventListener("onalar-snowflake-updated", onSync);
+      window.removeEventListener("onalar-seller-tg-updated", onSellerSync);
+    };
   }, []);
 
   // Checkout state
@@ -919,13 +929,13 @@ export function ShopTab({
           <div className="grid grid-cols-3 gap-2 text-center">
             <div className="rounded-2xl soft-surface p-2.5 space-y-1">
               <Truck className="w-4 h-4 mx-auto text-[var(--app-primary)]" />
-              <div className="text-[10px] font-extrabold leading-tight">24 soatda</div>
-              <div className="text-[9px] text-[var(--app-muted)]">300k dan bepul</div>
+              <div className="text-[10px] font-extrabold leading-tight">5–7 kunda</div>
+              <div className="text-[9px] text-[var(--app-muted)]">Yetkazib berish</div>
             </div>
             <div className="rounded-2xl soft-surface p-2.5 space-y-1">
               <ShieldCheck className="w-4 h-4 mx-auto text-[var(--app-sage)]" />
               <div className="text-[10px] font-extrabold leading-tight">Sifat kafolati</div>
-              <div className="text-[9px] text-[var(--app-muted)]">7 kun qaytarish</div>
+              <div className="text-[9px] text-[var(--app-muted)]">Tekshirilgan tovar</div>
             </div>
             <div className="rounded-2xl soft-surface p-2.5 space-y-1">
               <CreditCard className="w-4 h-4 mx-auto text-amber-400" />
@@ -951,14 +961,12 @@ export function ShopTab({
               type="button"
               onClick={() => {
                 hapticSelect();
-                openExternalUrl(
-                  `https://t.me/${process.env.NEXT_PUBLIC_BOT_USERNAME || "OnaGo_bot"}`
-                );
+                openExternalUrl(sellerTgUrl);
               }}
               className="flex items-center justify-center gap-1.5 rounded-full soft-surface py-2.5 text-[11px] font-extrabold text-[var(--app-ink)] active:scale-95 transition"
             >
               <PhoneCall className="w-3.5 h-3.5 text-[var(--app-primary)]" />
-              <span>Operator yordami</span>
+              <span>Telegram profil</span>
             </button>
           </div>
 
@@ -1053,12 +1061,28 @@ export function ShopTab({
               </div>
             </div>
 
-            <div className="relative overflow-hidden rounded-[24px]">
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={() => {
+                hapticSelect();
+                setZoomedImage({ url: selectedProduct.image_url, title: selectedProduct.title });
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  setZoomedImage({ url: selectedProduct.image_url, title: selectedProduct.title });
+                }
+              }}
+              className="relative overflow-hidden rounded-[24px] cursor-zoom-in active:scale-[0.99] transition"
+            >
               <img
                 src={selectedProduct.image_url}
                 alt={selectedProduct.title}
                 className="aspect-[16/10] w-full object-cover"
               />
+              <span className="absolute right-2.5 top-2.5 z-10 inline-flex items-center gap-1 rounded-full bg-black/55 px-2.5 py-1 text-[10px] font-extrabold text-white backdrop-blur-md">
+                <ZoomIn className="w-3 h-3" /> Kattalashtirish
+              </span>
               {/* Festive Winter Snowfall inside Product Detail Image */}
               <div
                 aria-hidden="true"
@@ -1157,15 +1181,11 @@ export function ShopTab({
               {selectedProduct.description}
             </p>
 
-            {/* Delivery & Guarantee */}
-            <div className="space-y-2 rounded-[22px] soft-surface p-3.5 text-xs">
-              <div className="flex items-center gap-2">
+            {/* Delivery info (5-7 days, no return block) */}
+            <div className="rounded-[22px] soft-surface p-3.5 text-xs">
+              <div className="flex items-center gap-2 font-semibold">
                 <Truck className="w-4 h-4 text-[var(--app-primary)] shrink-0" />
-                <span>{selectedProduct.delivery_info}</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-[var(--app-sage)] shrink-0" />
-                <span>{selectedProduct.return_policy}</span>
+                <span>Yetkazib berish: 5–7 kun ichida</span>
               </div>
             </div>
 
@@ -1241,18 +1261,55 @@ export function ShopTab({
               >
                 Savatchaga qo‘shish • {formatUZS(selectedProduct.price_uzs)}
               </button>
-              <a
-                href={`https://t.me/${process.env.NEXT_PUBLIC_BOT_USERNAME || "OnaGo_bot"}`}
-                target="_blank"
-                rel="noreferrer"
-                className="flex h-12 w-12 items-center justify-center rounded-full soft-surface text-[var(--app-primary)]"
+              <button
+                type="button"
+                onClick={() => {
+                  hapticSelect();
+                  openExternalUrl(sellerTgUrl);
+                }}
+                aria-label="Sotuvchi Telegram profili"
+                className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full soft-surface text-[var(--app-primary)] active:scale-90 transition"
               >
                 <PhoneCall className="w-4 h-4" />
-              </a>
+              </button>
             </div>
           </motion.div>
         </div>
       )}
+
+      {/* FULL-SCREEN IMAGE LIGHTBOX ZOOM MODAL */}
+      <AnimatePresence>
+        {zoomedImage && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setZoomedImage(null)}
+            className="fixed inset-0 z-[70] flex flex-col items-center justify-center bg-black/92 backdrop-blur-md p-4"
+          >
+            <button
+              type="button"
+              onClick={() => setZoomedImage(null)}
+              aria-label="Yopish"
+              className="absolute right-4 top-4 flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-white backdrop-blur-md active:scale-90 transition"
+            >
+              <X className="w-5 h-5" />
+            </button>
+            <motion.img
+              initial={{ scale: 0.9, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.9, opacity: 0 }}
+              src={zoomedImage.url}
+              alt={zoomedImage.title}
+              onClick={(e) => e.stopPropagation()}
+              className="max-h-[82vh] max-w-full rounded-2xl object-contain shadow-2xl"
+            />
+            <div className="mt-3 text-center text-xs font-extrabold text-white/90 px-4">
+              {zoomedImage.title}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* PROFESSIONAL FILTER BOTTOM SHEET */}
       {filterOpen && (

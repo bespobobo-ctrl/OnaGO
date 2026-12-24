@@ -80,10 +80,10 @@ class Product(Base):
     video_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     target_segments_json: Mapped[str] = mapped_column(Text, default="[]")
     delivery_info: Mapped[str] = mapped_column(
-        String(255), default="Toshkent bo'ylab 24 soatda, viloyatlarga 2-3 kunda"
+        String(255), default="Yetkazib berish: 5–7 kun ichida"
     )
     return_policy: Mapped[str] = mapped_column(
-        String(255), default="7 kun ichida sifat tekshiruvi bilan qaytarish kafolati"
+        String(255), default=""
     )
     is_featured: Mapped[bool] = mapped_column(Boolean, default=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
