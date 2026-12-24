@@ -816,8 +816,12 @@ export async function handleStandaloneRequest<T>(path: string, options: RequestI
       discount += Math.floor(summary.subtotal_uzs * 0.1);
     } else if (code.startsWith("QOR15") && summary.subtotal_uzs >= 100000) {
       discount += 15000;
+    } else if (code.startsWith("QOR30") && summary.subtotal_uzs >= 200000) {
+      discount += 30000;
     } else if (code.startsWith("QOR35") && summary.subtotal_uzs >= 200000) {
       discount += 35000;
+    } else if (code.startsWith("QOR50") && summary.subtotal_uzs >= 300000) {
+      discount += 50000;
     } else if (code.startsWith("QOR70") && summary.subtotal_uzs >= 350000) {
       discount += 70000;
     }
