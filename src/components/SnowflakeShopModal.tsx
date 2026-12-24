@@ -22,7 +22,9 @@ import {
   isCouponActive,
   purchaseExclusiveReward,
   redeemDiscountCoupon,
+  SNOWFLAKE_VALUE_UZS,
   SnowflakeRewardItem,
+  snowflakesToUzs,
   SnowflakeWallet,
 } from "@/lib/snowflakeStore";
 import { hapticImpact, hapticNotify, hapticSelect, openExternalUrl } from "@/lib/telegram";
@@ -121,7 +123,7 @@ export function SnowflakeShopModal({ wallet, onWalletChange, onClose }: Props) {
             <div>
               <h2 className="text-base font-extrabold leading-tight">Qor Parcha 2.0</h2>
               <p className="text-[11px] text-[var(--app-muted)]">
-                {tier.badge} {tier.name} • {tier.multiplier}× yig‘ish koeffitsiyenti
+                1 ❄️ = {SNOWFLAKE_VALUE_UZS} so‘m • {tier.badge} {tier.name} ({tier.multiplier}×)
               </p>
             </div>
           </div>
@@ -141,7 +143,10 @@ export function SnowflakeShopModal({ wallet, onWalletChange, onClose }: Props) {
               <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-white/80">
                 Balans • {tier.badge} {tier.name}
               </div>
-              <div className="mt-1 text-2xl font-extrabold">{wallet.balance} ❄️</div>
+              <div className="mt-1 text-2xl font-extrabold leading-none">{wallet.balance} ❄️</div>
+              <div className="mt-1 text-[11px] font-bold text-white/90">
+                ≈ {formatUZS(snowflakesToUzs(wallet.balance))} (1 ❄️ = {SNOWFLAKE_VALUE_UZS} so‘m)
+              </div>
             </div>
             <div className="rounded-2xl bg-white/20 px-3 py-2 text-center backdrop-blur-md">
               <div className="text-sm font-extrabold">{activeCoupons.length}</div>

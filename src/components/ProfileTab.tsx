@@ -35,7 +35,12 @@ import {
   openExternalUrl,
   requestTelegramContact,
 } from "@/lib/telegram";
-import { getVipTier, loadSnowflakeWallet, SnowflakeWallet } from "@/lib/snowflakeStore";
+import {
+  getVipTier,
+  loadSnowflakeWallet,
+  snowflakesToUzs,
+  SnowflakeWallet,
+} from "@/lib/snowflakeStore";
 import { SnowflakeShopModal } from "./SnowflakeShopModal";
 import { ProfileEditModal } from "./ProfileEditModal";
 import { UsefulMotherPanel } from "./UsefulMotherPanel";
@@ -407,7 +412,9 @@ export function ProfileTab({
               <div className="mt-0.5 text-[16px] font-extrabold leading-none">
                 {wallet.balance} ❄️
               </div>
-              <div className="mt-1 text-[9.5px] font-bold text-white/85">Sovg‘alar →</div>
+              <div className="mt-1 text-[9.5px] font-bold text-white/90">
+                = {formatUZS(snowflakesToUzs(wallet.balance))} →
+              </div>
             </div>
             <div className="flex h-9 w-9 items-center justify-center rounded-2xl bg-white/18">
               <Snowflake className="w-4 h-4 text-white" />

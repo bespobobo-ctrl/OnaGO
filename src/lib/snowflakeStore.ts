@@ -69,6 +69,12 @@ export interface VipTierInfo {
   progressPercent: number;
 }
 
+export const SNOWFLAKE_VALUE_UZS = 100;
+
+export function snowflakesToUzs(count: number): number {
+  return Math.max(0, Math.round(count)) * SNOWFLAKE_VALUE_UZS;
+}
+
 export const DAILY_CHECKIN_REWARDS = [2, 3, 4, 5, 7, 10, 20];
 
 export const DISCOUNT_TIERS: DiscountTier[] = [
@@ -78,51 +84,51 @@ export const DISCOUNT_TIERS: DiscountTier[] = [
     title: "15 000 so‘m chegirma",
     discountUzs: 15000,
     minOrderUzs: 100000,
-    costSnowflakes: 30,
+    costSnowflakes: 150,
     validDays: 14,
   },
   {
-    id: "tier-35k",
-    codePrefix: "QOR35",
-    title: "35 000 so‘m chegirma",
-    discountUzs: 35000,
+    id: "tier-30k",
+    codePrefix: "QOR30",
+    title: "30 000 so‘m chegirma",
+    discountUzs: 30000,
     minOrderUzs: 200000,
-    costSnowflakes: 60,
+    costSnowflakes: 300,
     validDays: 14,
   },
   {
-    id: "tier-70k",
-    codePrefix: "QOR70",
-    title: "70 000 so‘m VIP chegirma",
-    discountUzs: 70000,
-    minOrderUzs: 350000,
-    costSnowflakes: 100,
+    id: "tier-50k",
+    codePrefix: "QOR50",
+    title: "50 000 so‘m VIP chegirma",
+    discountUzs: 50000,
+    minOrderUzs: 300000,
+    costSnowflakes: 500,
     validDays: 14,
   },
 ];
 
 export const EXCLUSIVE_SNOWFLAKE_REWARDS: SnowflakeRewardItem[] = [
   {
-    id: "rew-socks",
-    title: "Yumshoq qishki chaqaloq paypoqchalari",
-    subtitle: "100% tabiiy jun-paxta, sovg‘a o‘ramida",
-    costSnowflakes: 45,
-    imageUrl: "https://images.unsplash.com/photo-1522771930-78848d9293e8?auto=format&fit=crop&w=600&q=80",
-    tag: "Maxsus sovg‘a",
-  },
-  {
     id: "rew-tales",
     title: "Qishki ertaklar audio & PDF to‘plami",
     subtitle: "O‘zbek tilida 15 ta tinchlantiruvchi kechki ertak",
-    costSnowflakes: 75,
+    costSnowflakes: 150,
     imageUrl: "https://images.unsplash.com/photo-1512820790803-83ca734da794?auto=format&fit=crop&w=600&q=80",
     tag: "Raqamli sovg‘a",
+  },
+  {
+    id: "rew-socks",
+    title: "Yumshoq qishki chaqaloq paypoqchalari",
+    subtitle: "100% tabiiy jun-paxta, sovg‘a o‘ramida",
+    costSnowflakes: 250,
+    imageUrl: "https://images.unsplash.com/photo-1522771930-78848d9293e8?auto=format&fit=crop&w=600&q=80",
+    tag: "Maxsus sovg‘a",
   },
   {
     id: "rew-spa",
     title: "Onalar uchun qishki SPA parvarish qutisi",
     subtitle: "Qo‘l kremi, tabiiy lavanda tuzi va xushbo‘y sham",
-    costSnowflakes: 120,
+    costSnowflakes: 500,
     imageUrl: "https://images.unsplash.com/photo-1515488042361-ee00e0ddd4e4?auto=format&fit=crop&w=600&q=80",
     tag: "VIP onalar uchun",
   },
@@ -130,7 +136,7 @@ export const EXCLUSIVE_SNOWFLAKE_REWARDS: SnowflakeRewardItem[] = [
     id: "rew-montessori",
     title: "Montessori maxsus yog‘och sovg‘a to‘plami",
     subtitle: "Faqat Qor parcha egalari uchun cheklangan seriya",
-    costSnowflakes: 180,
+    costSnowflakes: 900,
     imageUrl: "https://images.unsplash.com/photo-1596461404969-9ae70f2830c1?auto=format&fit=crop&w=600&q=80",
     tag: "Eksklyuziv",
   },
