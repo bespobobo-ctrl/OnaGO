@@ -631,6 +631,16 @@ export function AdminPanel({
     return Math.round((stats.active_users_count / stats.users_count) * 100);
   }, [stats]);
 
+  const onlineNowCount = useMemo(() => {
+    if (!stats?.users_list) return 0;
+    const tenMinMs = 10 * 60 * 1000;
+    const now = Date.now();
+    return stats.users_list.filter((u) => {
+      const ms = new Date(u.last_active_at).getTime();
+      return Number.isFinite(ms) && now - ms <= tenMinMs;
+    }).length;
+  }, [stats]);
+
   const maxWeeklyVisits = useMemo(() => {
     if (!stats?.weekly_visits?.length) return 1;
     return Math.max(1, ...stats.weekly_visits.map((d) => d.visits));
@@ -1331,9 +1341,17 @@ export function AdminPanel({
                   </div>
                 </div>
               </div>
-              <span className="rounded-full bg-[var(--app-sage)]/16 px-3 py-1 text-xs font-extrabold text-[var(--app-sage)]">
-                Bugun: +{stats.today_visits}
-              </span>
+              <div className="flex items-center gap-1.5 shrink-0">
+                {onlineNowCount > 0 && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/18 px-2.5 py-1 text-[11px] font-extrabold text-emerald-400">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                    <span>{onlineNowCount} onlayn</span>
+                  </span>
+                )}
+                <span className="rounded-full bg-[var(--app-sage)]/16 px-3 py-1 text-xs font-extrabold text-[var(--app-sage)]">
+                  Bugun: +{stats.today_visits}
+                </span>
+              </div>
             </div>
 
             <div className="grid grid-cols-2 gap-2.5">

@@ -555,10 +555,20 @@ function loadState(): LocalState {
       }
     }
   }
+function getOrCreateGuestDeviceId(): number {
+  if (typeof window === "undefined") return 900000001;
+  const key = "onago_guest_device_id_v1";
+  const saved = Number(localStorage.getItem(key) || "0");
+  if (saved >= 900000000) return saved;
+  const generated = 900000000 + Math.floor(Math.random() * 99999999);
+  localStorage.setItem(key, String(generated));
+  return generated;
+}
+
   return {
     user: {
       id: 1,
-      telegram_id: tgUser?.id || 123456789,
+      telegram_id: tgUser?.id || getOrCreateGuestDeviceId(),
       first_name: tgUser?.first_name || "Aziz ona",
       last_name: tgUser?.last_name || null,
       username: tgUser?.username || null,

@@ -414,7 +414,11 @@ export async function handleFirebaseRequest<T>(
   if (path === "/api/auth/me" && method === "GET") {
     const me = await handleStandaloneRequest<UserProfile>("/api/auth/me");
     const sess = loadAuthSession();
-    if (sess?.role !== "admin") {
+    const isAdminLogin =
+      sess?.role === "admin" ||
+      String(me.login || "").toLowerCase() === "onaadmin" ||
+      String(sess?.login || "").toLowerCase() === "onaadmin";
+    if (!isAdminLogin) {
       try {
         const nowIso = new Date().toISOString();
         const todayIso = nowIso.slice(0, 10);
@@ -591,6 +595,12 @@ export async function handleFirebaseRequest<T>(
 
     let newUsersToday = 0;
     const usersList = usersSnap.docs
+      .filter((d) => {
+        const u = d.data();
+        const docId = d.id.toLowerCase();
+        const uname = String(u.username || "").toLowerCase();
+        return docId !== "login_onaadmin" && uname !== "onaadmin";
+      })
       .map((d, idx) => {
         const u = d.data();
         const lastMs = u.last_active_at ? new Date(u.last_active_at).getTime() : now;
