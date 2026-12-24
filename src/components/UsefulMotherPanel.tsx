@@ -306,40 +306,54 @@ export function UsefulMotherPanel({
           </button>
         </div>
 
-        <div className="flex gap-2.5 overflow-x-auto no-scrollbar snap-x snap-mandatory pb-1.5 -mx-4 px-4">
+        <div className="flex gap-3 overflow-x-auto no-scrollbar snap-x snap-mandatory pb-2">
           {carouselQuests.map((q) => (
             <motion.div
               key={q.id}
               whileTap={{ scale: 0.97 }}
-              className={`snap-start shrink-0 w-[224px] card-surface rounded-[24px] p-3.5 flex flex-col justify-between gap-3 ${
+              className={`relative overflow-hidden snap-start shrink-0 w-[238px] card-surface rounded-[26px] p-4 flex flex-col justify-between gap-3.5 ${
                 q.isReady && !q.isClaimed
-                  ? "ring-1 ring-[var(--app-primary)]/55 shadow-[0_12px_28px_-12px_rgba(240,126,165,0.45)]"
+                  ? "ring-1 ring-[var(--app-primary)]/50 shadow-[0_14px_30px_-14px_rgba(240,126,165,0.48)]"
                   : ""
               }`}
             >
-              <div className="space-y-1">
-                <div className="flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1 rounded-full soft-surface px-2 py-0.5 text-[10px] font-extrabold text-[var(--app-primary)]">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -right-8 -top-8 h-20 w-20 rounded-full bg-[var(--app-primary)]/14 blur-xl"
+              />
+
+              <div className="relative space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[var(--app-primary)]/16 px-2.5 py-1 text-[10.5px] font-extrabold text-[var(--app-primary)]">
                     <Snowflake className="w-3 h-3" /> +{q.rewardSnowflakes}
                   </span>
-                  <span className="text-[10px] font-semibold text-[var(--app-muted)]">
-                    {q.progressText}
+                  <span
+                    className={`inline-flex items-center gap-1 text-[10.5px] font-bold ${
+                      q.isReady && !q.isClaimed
+                        ? "text-emerald-400"
+                        : "text-[var(--app-muted)]"
+                    }`}
+                  >
+                    {q.isReady && !q.isClaimed && (
+                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                    )}
+                    <span>{q.progressText}</span>
                   </span>
                 </div>
-                <div className="text-xs font-extrabold leading-snug line-clamp-2 pt-0.5">
+                <div className="text-[13px] font-extrabold leading-snug line-clamp-2">
                   {q.title}
                 </div>
               </div>
 
               {q.isClaimed ? (
-                <div className="inline-flex items-center justify-center gap-1 rounded-full bg-[var(--app-sage)]/15 py-1.5 text-[10.5px] font-extrabold text-[var(--app-sage)]">
+                <div className="relative inline-flex items-center justify-center gap-1.5 rounded-full bg-[var(--app-sage)]/16 py-2.5 text-[11px] font-extrabold text-[var(--app-sage)]">
                   <CheckCircle2 className="w-3.5 h-3.5" /> Olindi
                 </div>
               ) : q.isReady ? (
                 <button
                   type="button"
                   onClick={() => handleClaimQuest(q)}
-                  className="w-full rounded-full ink-button py-1.5 text-[10.5px] font-extrabold active:scale-95 transition"
+                  className="relative w-full rounded-full blossom-hero specular-rim py-2.5 text-[11.5px] font-extrabold text-white shadow-md active:scale-95 transition"
                 >
                   +{q.rewardSnowflakes} Qor olish
                 </button>
@@ -347,7 +361,7 @@ export function UsefulMotherPanel({
                 <button
                   type="button"
                   onClick={() => handleQuestAction(q)}
-                  className="w-full rounded-full soft-surface py-1.5 text-[10.5px] font-extrabold text-[var(--app-ink)] active:scale-95 transition"
+                  className="relative w-full rounded-full soft-surface py-2.5 text-[11.5px] font-extrabold text-[var(--app-ink)] active:scale-95 transition"
                 >
                   Bajarish →
                 </button>
@@ -358,47 +372,49 @@ export function UsefulMotherPanel({
       </div>
 
       {/* COMPACT HORIZONTAL SWIPE POSTS CAROUSEL */}
-      <div ref={postsSectionRef} className="space-y-2">
+      <div ref={postsSectionRef} className="space-y-2.5">
         <div className="flex items-center justify-between px-0.5">
           <div className="flex items-center gap-1.5">
-            <Sparkles className="w-3.5 h-3.5 text-[var(--app-primary)]" />
-            <h3 className="text-xs font-extrabold">Onalar tajribasi</h3>
+            <Sparkles className="w-4 h-4 text-[var(--app-primary)]" />
+            <h3 className="text-[13px] font-extrabold">Onalar tajribasi</h3>
           </div>
 
-          <div className="inline-flex rounded-full card-surface p-0.5 text-[10px] font-extrabold">
-            <button
-              type="button"
-              onClick={() => {
-                hapticSelect();
-                setFeedFilter("all");
-              }}
-              className={`rounded-full px-2.5 py-0.5 transition ${
-                feedFilter === "all"
-                  ? "bg-[var(--app-ink)] text-[var(--app-ink-contrast)]"
-                  : "text-[var(--app-muted)]"
-              }`}
-            >
-              Barchasi ({state.posts.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                hapticSelect();
-                setFeedFilter("mine");
-              }}
-              className={`rounded-full px-2.5 py-0.5 transition ${
-                feedFilter === "mine"
-                  ? "bg-[var(--app-ink)] text-[var(--app-ink-contrast)]"
-                  : "text-[var(--app-muted)]"
-              }`}
-            >
-              Meniki ({myPostsCount})
-            </button>
+          <div className="inline-flex rounded-full card-surface p-1 text-[10.5px] font-extrabold">
+            {(
+              [
+                ["all", `Barchasi (${state.posts.length})`],
+                ["mine", `Meniki (${myPostsCount})`],
+              ] as const
+            ).map(([k, lbl]) => {
+              const active = feedFilter === k;
+              return (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => {
+                    hapticSelect();
+                    setFeedFilter(k);
+                  }}
+                  className={`relative rounded-full px-3 py-1 transition-colors ${
+                    active ? "text-[var(--app-ink-contrast)]" : "text-[var(--app-muted)]"
+                  }`}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="communityFeedPill"
+                      transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                      className="absolute inset-0 rounded-full bg-[var(--app-ink)] shadow-sm"
+                    />
+                  )}
+                  <span className="relative z-10">{lbl}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
 
         {visiblePosts.length === 0 ? (
-          <div className="card-surface rounded-[22px] p-4 flex items-center justify-between gap-3">
+          <div className="card-surface rounded-[26px] p-4 flex items-center justify-between gap-3">
             <div>
               <div className="text-xs font-extrabold">Hali post joylamadingiz</div>
               <div className="text-[10.5px] text-[var(--app-muted)]">
@@ -408,18 +424,24 @@ export function UsefulMotherPanel({
             <button
               type="button"
               onClick={() => setComposerOpen(true)}
-              className="shrink-0 inline-flex items-center gap-1 rounded-full ink-button px-3.5 py-2 text-[11px] font-extrabold"
+              className="shrink-0 inline-flex items-center gap-1 rounded-full blossom-hero px-3.5 py-2 text-[11px] font-extrabold text-white"
             >
               <Plus className="w-3.5 h-3.5" /> Yozish
             </button>
           </div>
         ) : (
-          <div className="flex gap-2.5 overflow-x-auto no-scrollbar snap-x snap-mandatory pb-1 -mx-4 px-4">
+          <div className="flex gap-3 overflow-x-auto no-scrollbar snap-x snap-mandatory pb-2">
             {visiblePosts.map((post) => (
-              <article
+              <motion.article
                 key={post.id}
-                className="snap-start shrink-0 w-[262px] card-surface rounded-[24px] p-3.5 flex flex-col justify-between gap-2.5"
+                whileTap={{ scale: 0.985 }}
+                className="relative overflow-hidden snap-start shrink-0 w-[276px] card-surface rounded-[26px] p-4 flex flex-col justify-between gap-3"
               >
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -right-10 -top-10 h-24 w-24 rounded-full bg-[var(--app-primary)]/12 blur-2xl"
+                />
+
                 <div
                   role="button"
                   tabIndex={0}
@@ -430,29 +452,29 @@ export function UsefulMotherPanel({
                   onKeyDown={(e) => {
                     if (e.key === "Enter") setReadingPost(post);
                   }}
-                  className="space-y-2 text-left cursor-pointer"
+                  className="relative space-y-2.5 text-left cursor-pointer"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
+                    <div className="flex items-center gap-2.5 min-w-0">
                       {post.authorPhoto ? (
                         <img
                           src={post.authorPhoto}
                           alt={post.authorName}
-                          className="h-7 w-7 rounded-full object-cover shrink-0"
+                          className="h-8 w-8 rounded-full object-cover ring-2 ring-[var(--app-primary)]/30 shrink-0"
                         />
                       ) : (
-                        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full blossom-hero text-[10px] font-extrabold text-white">
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full blossom-hero text-[11px] font-extrabold text-white shadow-sm">
                           {post.authorName.charAt(0).toUpperCase()}
                         </div>
                       )}
                       <div className="min-w-0">
-                        <div className="text-[11px] font-extrabold truncate">{post.authorName}</div>
-                        <div className="text-[9.5px] text-[var(--app-muted)] truncate">
+                        <div className="text-[12px] font-extrabold truncate">{post.authorName}</div>
+                        <div className="text-[10px] text-[var(--app-muted)] truncate">
                           {post.authorNick ? `@${post.authorNick}` : "OnaGo a’zosi"}
                         </div>
                       </div>
                     </div>
-                    <span className="rounded-full soft-surface px-2 py-0.5 text-[9.5px] font-bold text-[var(--app-primary)] shrink-0">
+                    <span className="rounded-full bg-[var(--app-primary)]/14 px-2.5 py-1 text-[10px] font-extrabold text-[var(--app-primary)] shrink-0">
                       {post.category}
                     </span>
                   </div>
@@ -461,29 +483,32 @@ export function UsefulMotherPanel({
                     <img
                       src={post.imageUrl}
                       alt={post.title}
-                      className="w-full h-24 rounded-xl object-cover"
+                      className="w-full h-28 rounded-2xl object-cover"
                     />
                   )}
 
-                  <h4 className="text-xs font-extrabold leading-snug line-clamp-2">{post.title}</h4>
-                  <p className="text-[11px] leading-relaxed text-[var(--app-muted)] line-clamp-2">
+                  <h4 className="text-[13px] font-extrabold leading-snug line-clamp-2">
+                    {post.title}
+                  </h4>
+                  <p className="text-[11.5px] leading-relaxed text-[var(--app-muted)] line-clamp-2">
                     {post.content}
                   </p>
                 </div>
 
-                <div className="flex items-center justify-between pt-2 border-t border-[var(--app-border-subtle)]">
-                  <button
+                <div className="relative flex items-center justify-between pt-2.5 border-t border-[var(--app-border-subtle)]">
+                  <motion.button
                     type="button"
+                    whileTap={{ scale: 0.88 }}
                     onClick={() => handleToggleLike(post.id)}
-                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10.5px] font-extrabold transition active:scale-95 ${
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-extrabold transition ${
                       post.likedByMe
-                        ? "bg-[var(--app-primary)]/15 text-[var(--app-primary)]"
+                        ? "bg-[var(--app-primary)]/18 text-[var(--app-primary)]"
                         : "soft-surface text-[var(--app-muted)]"
                     }`}
                   >
-                    <Heart className={`w-3 h-3 ${post.likedByMe ? "fill-current" : ""}`} />
+                    <Heart className={`w-3.5 h-3.5 ${post.likedByMe ? "fill-current" : ""}`} />
                     <span>{post.likes}</span>
-                  </button>
+                  </motion.button>
 
                   <button
                     type="button"
@@ -491,12 +516,12 @@ export function UsefulMotherPanel({
                       hapticSelect();
                       setReadingPost(post);
                     }}
-                    className="text-[10.5px] font-extrabold text-[var(--app-primary)]"
+                    className="rounded-full soft-surface px-3 py-1.5 text-[11px] font-extrabold text-[var(--app-primary)] active:scale-95 transition"
                   >
                     O‘qish →
                   </button>
                 </div>
-              </article>
+              </motion.article>
             ))}
           </div>
         )}
