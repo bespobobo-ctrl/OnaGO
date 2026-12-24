@@ -344,7 +344,11 @@ export function AiTab({ chatMessages, aiTools, aiNews, onChatUpdated }: Props) {
     <motion.div
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      className="space-y-4 px-4 pb-1 pt-3"
+      className={`px-4 pb-1 pt-3 ${
+        subTab === "assistant"
+          ? "flex flex-col gap-3 min-h-[calc(100dvh-92px)]"
+          : "space-y-4"
+      }`}
     >
       {/* HEADER */}
       <div className="flex items-center justify-between gap-2">
@@ -418,9 +422,9 @@ export function AiTab({ chatMessages, aiTools, aiNews, onChatUpdated }: Props) {
       {/* TAB 1: 2026 FLAGSHIP OBSIDIAN-GLASS AI CHAT (CLAUDE / GEMINI STYLE) */}
       {/* =================================================================== */}
       {subTab === "assistant" && (
-        <div className="space-y-2.5">
-          {/* Sleek Frosted Glass Chat Container */}
-          <div className="relative overflow-hidden rounded-[30px] card-surface flex flex-col">
+        <div className="flex-1 flex flex-col gap-2">
+          {/* Sleek Frosted Glass Chat Container (fills remaining height cleanly) */}
+          <div className="relative flex-1 overflow-hidden rounded-[30px] card-surface flex flex-col">
             {/* Subtle Ambient Top Aurora (high contrast, zero eye strain) */}
             <div
               aria-hidden="true"
@@ -453,7 +457,11 @@ export function AiTab({ chatMessages, aiTools, aiNews, onChatUpdated }: Props) {
             </div>
 
             {/* Messages Area */}
-            <div className="relative px-4 py-4 min-h-[340px] max-h-[440px] overflow-y-auto no-scrollbar space-y-3.5">
+            <div
+              className={`relative flex-1 px-4 py-4 min-h-[320px] max-h-[60dvh] overflow-y-auto no-scrollbar space-y-3.5 flex flex-col ${
+                chatMessages.length === 0 ? "justify-center" : "justify-start"
+              }`}
+            >
               {chatMessages.length === 0 ? (
                 <div className="py-3 flex flex-col items-center text-center space-y-4">
                   {/* Centered Luminous AI Orb */}
