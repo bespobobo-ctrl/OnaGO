@@ -66,6 +66,14 @@ interface Props {
   onDataChanged: () => Promise<void>;
 }
 
+const SECTION_SHORT_LABELS: Record<string, string> = {
+  shop: "Do‘kon",
+  home: "Asosiy",
+  ai: "OnaAI",
+  content: "Maslahat",
+  profile: "Profil",
+};
+
 const SEGMENT_LABELS: Record<string, string> = {
   pregnant: "Homilador",
   "0-1": "0–1 yosh",
@@ -971,12 +979,60 @@ export function AdminPanel({
                   style={{ width: `${Math.max(0, 100 - activePercent)}%` }}
                 />
               </div>
-              <div className="flex justify-between text-[11px] text-[var(--app-muted)]">
-                <span>Jami ro‘yxatdan o‘tgan: {stats.users_count} nafar</span>
+              <div className="flex flex-wrap justify-between gap-1 text-[11px] text-[var(--app-muted)]">
+                <span>
+                  Jami obunachi: <strong>{stats.users_count}</strong>
+                  {(stats.new_users_today || 0) > 0 && (
+                    <strong className="text-[var(--app-sage)]"> (+{stats.new_users_today} bugun)</strong>
+                  )}
+                </span>
                 <span>Tasdiqlangan raqam: {stats.verified_users_count} ta</span>
               </div>
             </div>
           </section>
+
+          {/* MOST USED APP SECTIONS ANALYTICS */}
+          {stats.feature_usage && stats.feature_usage.length > 0 && (
+            <section className="card-surface rounded-[28px] p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-extrabold">Eng ko‘p foydalanilayotgan bo‘limlar</h3>
+                  <p className="text-[11px] text-[var(--app-muted)]">
+                    Obunachilar ilovaning qaysi qismiga ko‘proq kirmoqda
+                  </p>
+                </div>
+                <Sparkles className="w-4 h-4 shrink-0 text-[var(--app-primary)]" />
+              </div>
+
+              <div className="space-y-2.5">
+                {stats.feature_usage.map((item, idx) => (
+                  <div key={item.key} className="space-y-1">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-extrabold inline-flex items-center gap-1.5">
+                        <span>{item.label}</span>
+                        {idx === 0 && item.visits > 0 && (
+                          <span className="rounded-full bg-[var(--app-primary)]/16 px-2 py-0.5 text-[9.5px] font-extrabold text-[var(--app-primary)]">
+                            Top 1
+                          </span>
+                        )}
+                      </span>
+                      <span className="text-[11px] font-bold text-[var(--app-muted)]">
+                        {item.visits} marta • {item.percent}%
+                      </span>
+                    </div>
+                    <div className="h-2 w-full overflow-hidden rounded-full soft-surface">
+                      <div
+                        className={`h-full rounded-full transition-all duration-500 ${
+                          idx === 0 ? "blossom-hero" : "bg-[var(--app-primary)]/60"
+                        }`}
+                        style={{ width: `${Math.max(item.visits > 0 ? 6 : 0, item.percent)}%` }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
 
           {/* 7-DAY VISITS CHART */}
           {stats.weekly_visits && stats.weekly_visits.length > 0 && (
@@ -1087,8 +1143,18 @@ export function AdminPanel({
                       </div>
                       <div className="text-[11px] text-[var(--app-muted)] truncate">
                         {u.visits_count} tashrif • {u.orders_count} ta xarid
-                        {u.segment ? ` • ${SEGMENT_LABELS[u.segment] || u.segment}` : ""}
+                        {u.favorite_section
+                          ? ` • ${SECTION_SHORT_LABELS[u.favorite_section] || u.favorite_section}`
+                          : ""}
                       </div>
+                      {u.phone_number && (
+                        <a
+                          href={`tel:${u.phone_number}`}
+                          className="text-[10.5px] font-bold text-[var(--app-primary)]"
+                        >
+                          {u.phone_number}
+                        </a>
+                      )}
                     </div>
                   </div>
 

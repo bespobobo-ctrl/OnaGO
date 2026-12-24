@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { apiRequest } from "@/lib/api";
 import { clearAuthSession, loadAuthSession } from "@/lib/authStore";
 import { syncSellerTelegramFromCloud } from "@/lib/storeSettings";
+import { trackFeatureVisit } from "@/lib/firebaseStore";
 import { getTelegramWebApp, hapticNotify, initTelegramMiniApp } from "@/lib/telegram";
 import {
   AIChatMessage,
@@ -140,6 +141,12 @@ export default function SuperAppPage() {
     }
     setAuthChecked(true);
   }, [loadAllData]);
+
+  useEffect(() => {
+    if (isAuthenticated && !isAdminSession) {
+      void trackFeatureVisit(activeTab, user);
+    }
+  }, [activeTab, isAuthenticated, isAdminSession, user]);
 
   // Telegram native BackButton integration
   useEffect(() => {

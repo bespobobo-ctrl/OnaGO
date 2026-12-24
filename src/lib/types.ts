@@ -189,15 +189,24 @@ export interface AdminUserRow {
   phone_number?: string | null;
   is_phone_verified: boolean;
   segment?: string | null;
+  favorite_section?: string | null;
   status: "active" | "inactive";
   visits_count: number;
   orders_count: number;
   last_active_at: string;
+  first_seen_at?: string | null;
 }
 
 export interface DailyVisitPoint {
   label: string;
   visits: number;
+}
+
+export interface FeatureUsageStat {
+  key: string;
+  label: string;
+  visits: number;
+  percent: number;
 }
 
 export interface AdminTopProduct {
@@ -213,6 +222,7 @@ export interface AdminStats {
   users_count: number;
   active_users_count: number;
   inactive_users_count: number;
+  new_users_today?: number;
   verified_users_count: number;
   total_visits: number;
   today_visits: number;
@@ -227,6 +237,7 @@ export interface AdminStats {
   pending_news_count: number;
   backups_count: number;
   weekly_visits: DailyVisitPoint[];
+  feature_usage?: FeatureUsageStat[];
   top_products?: AdminTopProduct[];
   users_list: AdminUserRow[];
 }

@@ -17,11 +17,91 @@ import {
   AdminStats,
   BackupLog,
   Category,
+  FeatureUsageStat,
   HomeFeed,
   Order,
   Product,
   UserProfile,
 } from "./types";
+import { loadAuthSession } from "./authStore";
+
+const SECTION_LABELS: Record<string, string> = {
+  shop: "Onalar Do‘koni",
+  home: "Asosiy & Haftanoma",
+  ai: "OnaAI Yordamchi",
+  content: "Ona va bola maslahatlar",
+  profile: "Profil & Foydali ona",
+};
+
+const LOCAL_USAGE_KEY = "onalar_feature_usage_v1";
+
+function recordLocalFeatureUsage(sectionKey: string) {
+  if (typeof window === "undefined") return;
+  try {
+    const raw = JSON.parse(localStorage.getItem(LOCAL_USAGE_KEY) || "{}") as Record<string, number>;
+    raw[sectionKey] = (raw[sectionKey] || 0) + 1;
+    localStorage.setItem(LOCAL_USAGE_KEY, JSON.stringify(raw));
+  } catch {
+    // ignore
+  }
+}
+
+export function getLocalFeatureUsage(): FeatureUsageStat[] {
+  let map: Record<string, number> = { shop: 12, home: 9, ai: 7, content: 5, profile: 4 };
+  if (typeof window !== "undefined") {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(LOCAL_USAGE_KEY) || "{}") as Record<string, number>;
+      if (Object.keys(parsed).length > 0) map = parsed;
+    } catch {
+      // ignore
+    }
+  }
+  const entries = Object.keys(SECTION_LABELS).map((k) => ({
+    key: k,
+    label: SECTION_LABELS[k],
+    visits: Number(map[k] || 0),
+  }));
+  const total = entries.reduce((a, b) => a + b.visits, 0) || 1;
+  return entries
+    .map((e) => ({ ...e, percent: Math.round((e.visits / total) * 100) }))
+    .sort((a, b) => b.visits - a.visits);
+}
+
+export async function trackFeatureVisit(sectionKey: string, user?: UserProfile | null): Promise<void> {
+  if (!SECTION_LABELS[sectionKey]) return;
+  const sess = loadAuthSession();
+  if (sess?.role === "admin") return; // Do not skew customer analytics with admin clicks
+
+  recordLocalFeatureUsage(sectionKey);
+
+  const db = getFirebaseDb();
+  if (!db) return;
+  try {
+    await setDoc(
+      doc(db, "feature_usage", sectionKey),
+      {
+        key: sectionKey,
+        label: SECTION_LABELS[sectionKey],
+        visits: increment(1),
+        updatedAt: new Date().toISOString(),
+      },
+      { merge: true }
+    );
+    if (user) {
+      const uid = user.login ? `login_${user.login}` : String(user.telegram_id || user.id);
+      await setDoc(
+        doc(db, "users", uid),
+        {
+          favorite_section: sectionKey,
+          last_active_at: new Date().toISOString(),
+        },
+        { merge: true }
+      );
+    }
+  } catch {
+    // ignore offline errors
+  }
+}
 
 const DELIVERY_TEXT = "Yetkazib berish: 5–7 kun ichida";
 
@@ -317,38 +397,46 @@ export async function handleFirebaseRequest<T>(
   // 4. USER SYNC & REAL DAILY VISIT TRACKING
   if (path === "/api/auth/me" && method === "GET") {
     const me = await handleStandaloneRequest<UserProfile>("/api/auth/me");
-    try {
-      const todayIso = new Date().toISOString().slice(0, 10);
-      const userDocRef = doc(db, "users", String(me.telegram_id || me.id));
-      const alreadyCounted =
-        typeof window !== "undefined" && sessionStorage.getItem("onalar_fb_visit_counted");
-      await setDoc(
-        userDocRef,
-        {
-          id: me.id,
-          telegram_id: me.telegram_id,
-          name: `${me.first_name || ""} ${me.last_name || ""}`.trim() || "Aziz ona",
-          username: me.username || null,
-          phone_number: me.phone_number || null,
-          is_phone_verified: Boolean(me.is_phone_verified),
-          segment: me.segment || null,
-          last_active_at: new Date().toISOString(),
-          ...(alreadyCounted ? {} : { visits_count: increment(1) }),
-        },
-        { merge: true }
-      );
-      if (!alreadyCounted) {
+    const sess = loadAuthSession();
+    if (sess?.role !== "admin") {
+      try {
+        const nowIso = new Date().toISOString();
+        const todayIso = nowIso.slice(0, 10);
+        const uid = me.login ? `login_${me.login}` : String(me.telegram_id || me.id);
+        const userDocRef = doc(db, "users", uid);
+        const existingSnap = await getDoc(userDocRef);
+        const alreadyCounted =
+          typeof window !== "undefined" && sessionStorage.getItem("onalar_fb_visit_counted");
+
         await setDoc(
-          doc(db, "daily_visits", todayIso),
-          { date: todayIso, visits: increment(1) },
+          userDocRef,
+          {
+            id: me.id,
+            telegram_id: me.telegram_id,
+            name: `${me.first_name || ""} ${me.last_name || ""}`.trim() || "Aziz ona",
+            username: me.username || me.login || null,
+            phone_number: me.phone_number || null,
+            is_phone_verified: Boolean(me.is_phone_verified),
+            segment: me.segment || null,
+            last_active_at: nowIso,
+            ...(existingSnap.exists() ? {} : { first_seen_at: nowIso }),
+            ...(alreadyCounted ? {} : { visits_count: increment(1) }),
+          },
           { merge: true }
         );
-        if (typeof window !== "undefined") {
-          sessionStorage.setItem("onalar_fb_visit_counted", "1");
+        if (!alreadyCounted) {
+          await setDoc(
+            doc(db, "daily_visits", todayIso),
+            { date: todayIso, visits: increment(1) },
+            { merge: true }
+          );
+          if (typeof window !== "undefined") {
+            sessionStorage.setItem("onalar_fb_visit_counted", "1");
+          }
         }
+      } catch {
+        // ignore offline telemetry failure
       }
-    } catch {
-      // ignore offline telemetry failure
     }
     return me as T;
   }
@@ -393,15 +481,17 @@ export async function handleFirebaseRequest<T>(
 
   // 6. REAL CENTRALIZED ADMIN ANALYTICS
   if (path === "/api/admin/stats" && method === "GET") {
-    const [usersSnap, prods, ordersSnap, visitsSnap, baseStats] = await Promise.all([
+    const [usersSnap, prods, ordersSnap, visitsSnap, usageSnap, baseStats] = await Promise.all([
       getDocs(collection(db, "users")),
       ensureSeededProducts(),
       getDocs(collection(db, "orders")),
       getDocs(collection(db, "daily_visits")),
+      getDocs(collection(db, "feature_usage")),
       handleStandaloneRequest<AdminStats>("/api/admin/stats"),
     ]);
 
     const now = Date.now();
+    const todayIso = new Date(now).toISOString().slice(0, 10);
     const sevenDaysMs = 7 * 24 * 3600 * 1000;
     const allOrders = ordersSnap.docs.map((d) => d.data() as Order & { user_telegram_id?: number });
     const validOrders = allOrders.filter((o) => o.status !== "cancelled");
@@ -414,23 +504,33 @@ export async function handleFirebaseRequest<T>(
       }
     }
 
-    const usersList = usersSnap.docs.map((d) => {
-      const u = d.data();
-      const lastMs = u.last_active_at ? new Date(u.last_active_at).getTime() : now;
-      const isActive = now - lastMs <= sevenDaysMs;
-      return {
-        id: Number(u.id || u.telegram_id || 1),
-        name: String(u.name || "Aziz ona"),
-        username: u.username || null,
-        phone_number: u.phone_number || null,
-        is_phone_verified: Boolean(u.is_phone_verified),
-        segment: u.segment || null,
-        status: (isActive ? "active" : "inactive") as "active" | "inactive",
-        visits_count: Math.max(1, Number(u.visits_count || 1)),
-        orders_count: ordersByTg.get(Number(u.telegram_id)) || 0,
-        last_active_at: u.last_active_at || new Date(now).toISOString(),
-      };
-    });
+    let newUsersToday = 0;
+    const usersList = usersSnap.docs
+      .map((d, idx) => {
+        const u = d.data();
+        const lastMs = u.last_active_at ? new Date(u.last_active_at).getTime() : now;
+        const isActive = now - lastMs <= sevenDaysMs;
+        if (u.first_seen_at && String(u.first_seen_at).startsWith(todayIso)) {
+          newUsersToday += 1;
+        }
+        return {
+          id: Number(u.telegram_id || u.id || idx + 1),
+          name: String(u.name || "Aziz ona"),
+          username: u.username || null,
+          phone_number: u.phone_number || null,
+          is_phone_verified: Boolean(u.is_phone_verified),
+          segment: u.segment || null,
+          favorite_section: u.favorite_section || null,
+          status: (isActive ? "active" : "inactive") as "active" | "inactive",
+          visits_count: Math.max(1, Number(u.visits_count || 1)),
+          orders_count: ordersByTg.get(Number(u.telegram_id)) || 0,
+          last_active_at: u.last_active_at || new Date(now).toISOString(),
+          first_seen_at: u.first_seen_at || null,
+        };
+      })
+      .sort(
+        (a, b) => new Date(b.last_active_at).getTime() - new Date(a.last_active_at).getTime()
+      );
 
     const visitsByDate = new Map<string, number>();
     visitsSnap.docs.forEach((d) => {
@@ -444,6 +544,24 @@ export async function handleFirebaseRequest<T>(
       return { label: dayNames[dt.getDay()], visits: visitsByDate.get(iso) || 0 };
     });
 
+    const usageMap = new Map<string, number>();
+    usageSnap.docs.forEach((d) => {
+      const row = d.data();
+      usageMap.set(String(row.key || d.id), Number(row.visits || 0));
+    });
+    const rawUsage = Object.keys(SECTION_LABELS).map((k) => ({
+      key: k,
+      label: SECTION_LABELS[k],
+      visits: usageMap.get(k) || 0,
+    }));
+    const totalUsage = rawUsage.reduce((a, b) => a + b.visits, 0) || 1;
+    const featureUsage: FeatureUsageStat[] = rawUsage
+      .map((u) => ({
+        ...u,
+        percent: Math.round((u.visits / totalUsage) * 100),
+      }))
+      .sort((a, b) => b.visits - a.visits);
+
     const activeCount = usersList.filter((u) => u.status === "active").length;
     const totalVisits = Math.max(
       usersList.reduce((a, u) => a + u.visits_count, 0),
@@ -456,6 +574,7 @@ export async function handleFirebaseRequest<T>(
       users_count: usersList.length,
       active_users_count: activeCount,
       inactive_users_count: Math.max(0, usersList.length - activeCount),
+      new_users_today: newUsersToday,
       verified_users_count: usersList.filter((u) => u.is_phone_verified).length,
       total_visits: totalVisits,
       today_visits: weeklyVisits[weeklyVisits.length - 1]?.visits || 0,
@@ -471,6 +590,7 @@ export async function handleFirebaseRequest<T>(
       revenue_uzs: revenue,
       avg_order_uzs: validOrders.length ? Math.round(revenue / validOrders.length) : 0,
       weekly_visits: weeklyVisits,
+      feature_usage: featureUsage,
       users_list: usersList,
     };
     return stats as T;
