@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { apiRequest } from "@/lib/api";
 import { clearAuthSession, loadAuthSession } from "@/lib/authStore";
+import { syncSellerTelegramFromCloud } from "@/lib/storeSettings";
 import { getTelegramWebApp, hapticNotify, initTelegramMiniApp } from "@/lib/telegram";
 import {
   AIChatMessage,
@@ -129,6 +130,7 @@ export default function SuperAppPage() {
 
   useEffect(() => {
     initTelegramMiniApp();
+    void syncSellerTelegramFromCloud();
     const existingSession = loadAuthSession();
     if (existingSession?.authenticated) {
       setIsAuthenticated(true);

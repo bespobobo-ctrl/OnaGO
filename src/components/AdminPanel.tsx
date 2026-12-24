@@ -44,6 +44,7 @@ import {
 } from "lucide-react";
 import { AdminStats, AINews, BackupLog, Category, Order, Product } from "@/lib/types";
 import { apiRequest, formatUZS } from "@/lib/api";
+import { isFirebaseConfigured } from "@/lib/firebase";
 import { getSellerTelegramUsername, saveSellerTelegramUsername } from "@/lib/storeSettings";
 import { hapticImpact, hapticNotify, hapticSelect } from "@/lib/telegram";
 import {
@@ -1795,6 +1796,27 @@ export function AdminPanel({
           animate={{ opacity: 1, y: 0 }}
           className="mt-4 space-y-4"
         >
+          {/* CLOUD SYNC STATUS BADGE */}
+          <section className="card-surface rounded-[24px] p-3.5 flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <div className="text-xs font-extrabold">Google Firebase Cloud</div>
+              <div className="text-[11px] text-[var(--app-muted)]">
+                {isFirebaseConfigured()
+                  ? "Ulangan • Barcha rasm va tovarlar hamma mijozlarda avtomatik yangilanadi"
+                  : "Lokal rejim • Vercel Environment Variables ga Firebase kalitlarini kiriting"}
+              </div>
+            </div>
+            <span
+              className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-extrabold ${
+                isFirebaseConfigured()
+                  ? "bg-[var(--app-sage)]/18 text-[var(--app-sage)]"
+                  : "bg-amber-500/18 text-amber-400"
+              }`}
+            >
+              {isFirebaseConfigured() ? "✓ Faol" : "Lokal"}
+            </span>
+          </section>
+
           {/* 0. SELLER TELEGRAM PROFILE SETTING */}
           <section className="card-surface rounded-[28px] p-4 space-y-3">
             <div className="flex items-center justify-between">

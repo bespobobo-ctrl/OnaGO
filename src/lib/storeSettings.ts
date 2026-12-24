@@ -1,3 +1,5 @@
+import { fetchSellerTelegramFromFirebase, saveSellerTelegramToFirebase } from "./firebaseStore";
+
 const SELLER_TG_KEY = "onalar_seller_telegram_v1";
 
 export function getSellerTelegramUsername(): string {
@@ -24,12 +26,21 @@ export function saveSellerTelegramUsername(raw: string): string {
   if (typeof window !== "undefined") {
     if (clean) {
       localStorage.setItem(SELLER_TG_KEY, clean);
+      void saveSellerTelegramToFirebase(clean).catch(() => {});
     } else {
       localStorage.removeItem(SELLER_TG_KEY);
     }
     window.dispatchEvent(new Event("onalar-seller-tg-updated"));
   }
   return clean || getSellerTelegramUsername();
+}
+
+export async function syncSellerTelegramFromCloud(): Promise<void> {
+  const cloudVal = await fetchSellerTelegramFromFirebase();
+  if (cloudVal && typeof window !== "undefined") {
+    localStorage.setItem(SELLER_TG_KEY, cloudVal);
+    window.dispatchEvent(new Event("onalar-seller-tg-updated"));
+  }
 }
 
 export function getSellerTelegramUrl(): string {

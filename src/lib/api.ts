@@ -1,5 +1,7 @@
 import { getTelegramWebApp } from "./telegram";
 import { handleStandaloneRequest } from "./standaloneStore";
+import { handleFirebaseRequest } from "./firebaseStore";
+import { isFirebaseConfigured } from "./firebase";
 import { loadAuthSession } from "./authStore";
 
 const CONFIGURED_API = process.env.NEXT_PUBLIC_API_URL || "";
@@ -16,6 +18,9 @@ export async function apiRequest<T>(
   path: string,
   options: RequestInit & { idempotencyKey?: string } = {}
 ): Promise<T> {
+  if (isFirebaseConfigured() && !CONFIGURED_API) {
+    return handleFirebaseRequest<T>(path, options);
+  }
   if (!shouldUseLiveBackend()) {
     return handleStandaloneRequest<T>(path, options);
   }
