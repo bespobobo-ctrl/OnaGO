@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import { apiRequest } from "@/lib/api";
 import { clearAuthSession, loadAuthSession } from "@/lib/authStore";
 import { syncSellerTelegramFromCloud } from "@/lib/storeSettings";
@@ -21,15 +22,34 @@ import {
   UserProfile,
 } from "@/lib/types";
 import { BottomNav, TabKey } from "@/components/BottomNav";
-import { OnboardingModal } from "@/components/OnboardingModal";
 import { HomeTab } from "@/components/HomeTab";
-import { ShopTab } from "@/components/ShopTab";
-import { ContentTab } from "@/components/ContentTab";
-import { AiTab } from "@/components/AiTab";
-import { ProfileTab } from "@/components/ProfileTab";
-import { AdminPanel } from "@/components/AdminPanel";
 import { WinterAtmosphere } from "@/components/WinterAtmosphere";
 import { AuthGate } from "@/components/AuthGate";
+
+const OnboardingModal = dynamic(
+  () => import("@/components/OnboardingModal").then((m) => m.OnboardingModal),
+  { ssr: false }
+);
+const ShopTab = dynamic(
+  () => import("@/components/ShopTab").then((m) => m.ShopTab),
+  { ssr: false }
+);
+const ContentTab = dynamic(
+  () => import("@/components/ContentTab").then((m) => m.ContentTab),
+  { ssr: false }
+);
+const AiTab = dynamic(
+  () => import("@/components/AiTab").then((m) => m.AiTab),
+  { ssr: false }
+);
+const ProfileTab = dynamic(
+  () => import("@/components/ProfileTab").then((m) => m.ProfileTab),
+  { ssr: false }
+);
+const AdminPanel = dynamic(
+  () => import("@/components/AdminPanel").then((m) => m.AdminPanel),
+  { ssr: false }
+);
 
 export default function SuperAppPage() {
   const [authChecked, setAuthChecked] = useState(false);

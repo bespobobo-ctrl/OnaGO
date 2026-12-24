@@ -264,6 +264,11 @@ export function AdminPanel({
   const [isFeatured, setIsFeatured] = useState(true);
   const [imageUrl, setImageUrl] = useState("");
   const [uploadingImg, setUploadingImg] = useState(false);
+  const [copyVariants, setCopyVariants] = useState<
+    { id: string; style: string; badge: string; text: string }[]
+  >([]);
+  const [selectedCopyId, setSelectedCopyId] = useState<string>("");
+  const [generatingCopy, setGeneratingCopy] = useState(false);
 
   // Accounting & Financial Analytics state
   const [accPeriod, setAccPeriod] = useState<"today" | "7d" | "30d" | "all">("all");
@@ -645,6 +650,8 @@ export function AdminPanel({
     setIsFeatured(true);
     setImageUrl("");
     setShowUrlInput(false);
+    setCopyVariants([]);
+    setSelectedCopyId("");
     setErrorMsg("");
     setStudioOpen(true);
   };
@@ -663,8 +670,47 @@ export function AdminPanel({
     setIsFeatured(p.is_featured);
     setImageUrl(p.image_url);
     setShowUrlInput(false);
+    setCopyVariants([]);
+    setSelectedCopyId("");
     setErrorMsg("");
     setStudioOpen(true);
+  };
+
+  const generateSalesDescriptions = async () => {
+    if (!title.trim() && !imageUrl.trim()) {
+      setErrorMsg("Avval tovar nomini kiriting yoki rasmini yuklang.");
+      hapticNotify("error");
+      return;
+    }
+    setErrorMsg("");
+    setGeneratingCopy(true);
+    hapticImpact("medium");
+    try {
+      const catObj = cats.find((c) => c.id === catId);
+      const res = await fetch("/api/ai/product-copy", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: title.trim(),
+          category: catObj?.name || "",
+          priceUzs: parseInt(price, 10) || undefined,
+          oldPriceUzs: parseInt(oldPrice, 10) || undefined,
+          imageUrl: imageUrl.startsWith("data:image/") ? imageUrl : undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !Array.isArray(data.variants)) {
+        throw new Error(data.error || "Opisaniya yaratib bo‘lmadi.");
+      }
+      setCopyVariants(data.variants);
+      setSelectedCopyId("");
+      hapticNotify("success");
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Opisaniya yaratishda xatolik.");
+      hapticNotify("error");
+    } finally {
+      setGeneratingCopy(false);
+    }
   };
 
   const toggleTargetSegment = (segKey: string) => {
@@ -3634,13 +3680,82 @@ export function AdminPanel({
                   </div>
                 </div>
 
-                <div className="space-y-1">
-                  <label className="text-xs font-extrabold">5. Mahsulot tavsifi</label>
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-xs font-extrabold">5. Mahsulot tavsifi</label>
+                    <button
+                      type="button"
+                      disabled={generatingCopy}
+                      onClick={generateSalesDescriptions}
+                      className="inline-flex items-center gap-1.5 rounded-full blossom-hero px-3 py-1.5 text-[11px] font-extrabold text-white shadow-sm active:scale-95 transition disabled:opacity-60"
+                    >
+                      <Sparkles className={`w-3.5 h-3.5 ${generatingCopy ? "animate-spin" : ""}`} />
+                      <span>
+                        {generatingCopy ? "Yozilmoqda..." : "5 xil sotuv opisaniyasi"}
+                      </span>
+                    </button>
+                  </div>
+
+                  {copyVariants.length > 0 && (
+                    <div className="space-y-2 rounded-2xl soft-surface p-2.5">
+                      <div className="flex items-center justify-between px-1">
+                        <span className="text-[10.5px] font-extrabold text-[var(--app-primary)]">
+                          5 ta tayyor sotuv matni — o‘zingizga yoqqanini tanlang:
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setCopyVariants([])}
+                          className="text-[10px] font-bold text-[var(--app-muted)]"
+                        >
+                          Yopish
+                        </button>
+                      </div>
+                      <div className="space-y-2 max-h-60 overflow-y-auto pr-0.5">
+                        {copyVariants.map((v) => {
+                          const picked = selectedCopyId === v.id;
+                          return (
+                            <div
+                              key={v.id}
+                              onClick={() => {
+                                hapticSelect();
+                                setSelectedCopyId(v.id);
+                                setDesc(v.text);
+                              }}
+                              className={`cursor-pointer rounded-2xl p-3 space-y-1.5 transition ${
+                                picked
+                                  ? "card-surface ring-2 ring-[var(--app-primary)]"
+                                  : "card-surface"
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="rounded-full bg-[var(--app-primary)]/14 px-2.5 py-0.5 text-[10px] font-extrabold text-[var(--app-primary)]">
+                                  {v.badge} • {v.style}
+                                </span>
+                                <span
+                                  className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold ${
+                                    picked
+                                      ? "bg-[var(--app-sage)] text-white"
+                                      : "soft-surface text-[var(--app-muted)]"
+                                  }`}
+                                >
+                                  {picked ? "✓ Tanlandi" : "Tanlash"}
+                                </span>
+                              </div>
+                              <p className="text-[11.5px] leading-relaxed whitespace-pre-line">
+                                {v.text}
+                              </p>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
                   <textarea
-                    rows={3}
+                    rows={4}
                     value={desc}
                     onChange={(e) => setDesc(e.target.value)}
-                    placeholder="Mato tarkibi, o‘lchami va afzalliklarini qisqacha yozing..."
+                    placeholder="Mato tarkibi, o‘lchami va afzalliklarini yozing yoki yuqoridagi tugma bilan 5 xil tayyor sotuv opisaniyasini yarating..."
                     className="w-full auth-input-glass rounded-2xl px-3.5 py-3 text-xs leading-relaxed outline-none resize-none"
                   />
                 </div>
