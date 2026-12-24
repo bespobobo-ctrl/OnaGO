@@ -136,32 +136,34 @@ export async function POST(req: NextRequest) {
         `${JSON.stringify(answers, null, 2)}\n` +
         `QAT'IY QOIDA 2: Hech qachon tibbiy tashxis qo'ymang va retseptli dori/doza belgilamang. Xavfli belgilarda shifokorga yo'naltiring.`;
 
-      try {
-        const resp = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${geminiKey}`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              contents: [
-                {
-                  role: "user",
-                  parts: [{ text: `${systemInstruction}\n\nFoydalanuvchi savoli: ${message}` }],
-                },
-              ],
-            }),
-          }
-        );
+      for (const modelName of ["gemini-2.5-flash", "gemini-2.0-flash"]) {
+        try {
+          const resp = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${geminiKey}`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                contents: [
+                  {
+                    role: "user",
+                    parts: [{ text: `${systemInstruction}\n\nFoydalanuvchi savoli: ${message}` }],
+                  },
+                ],
+              }),
+            }
+          );
 
-        if (resp.ok) {
-          const data = await resp.json();
-          const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-          if (reply) {
-            return NextResponse.json({ reply: reply.trim(), source: "gemini" });
+          if (resp.ok) {
+            const data = await resp.json();
+            const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+            if (reply) {
+              return NextResponse.json({ reply: reply.trim(), source: modelName });
+            }
           }
+        } catch {
+          // try next model
         }
-      } catch {
-        // fallback below
       }
     }
 

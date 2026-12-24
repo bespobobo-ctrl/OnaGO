@@ -134,37 +134,39 @@ export async function POST(req: NextRequest) {
 
       parts.push({ text: prompt });
 
-      try {
-        const resp = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${geminiKey}`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              contents: [{ role: "user", parts }],
-              generationConfig: {
-                temperature: 0.8,
-                responseMimeType: "application/json",
-              },
-            }),
-          }
-        );
+      for (const modelName of ["gemini-2.5-flash", "gemini-2.0-flash"]) {
+        try {
+          const resp = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${geminiKey}`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                contents: [{ role: "user", parts }],
+                generationConfig: {
+                  temperature: 0.8,
+                  responseMimeType: "application/json",
+                },
+              }),
+            }
+          );
 
-        if (resp.ok) {
-          const data = await resp.json();
-          const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-          if (rawText) {
-            const parsed = JSON.parse(rawText) as CopyVariant[];
-            if (Array.isArray(parsed) && parsed.length >= 3) {
-              return NextResponse.json({
-                variants: parsed.slice(0, 5),
-                source: "gemini-vision",
-              });
+          if (resp.ok) {
+            const data = await resp.json();
+            const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+            if (rawText) {
+              const parsed = JSON.parse(rawText) as CopyVariant[];
+              if (Array.isArray(parsed) && parsed.length >= 3) {
+                return NextResponse.json({
+                  variants: parsed.slice(0, 5),
+                  source: modelName,
+                });
+              }
             }
           }
+        } catch {
+          // try next model
         }
-      } catch {
-        // Fallback below
       }
     }
 
