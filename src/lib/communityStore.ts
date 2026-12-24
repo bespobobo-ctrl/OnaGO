@@ -182,15 +182,19 @@ export function buildMotherQuests(state: CommunityState, user: UserProfile): Mot
   const hasAvatarAndNick = Boolean(user.photo_url && user.username);
   const isPhoneVerified = Boolean(user.is_phone_verified);
 
-  // Check if user completed any task in planner today
+  // Check real completed tasks in today's planner (onalar_mother_planner_v1)
   let plannerDoneCount = 0;
+  let readArticlesCount = 0;
   if (typeof window !== "undefined") {
     try {
-      const rawPlanner = localStorage.getItem("onalar_planner_v1");
+      const rawPlanner = localStorage.getItem("onalar_mother_planner_v1");
       if (rawPlanner) {
-        const parsed = JSON.parse(rawPlanner) as { tasks?: { status?: string }[] };
-        plannerDoneCount = (parsed.tasks || []).filter((t) => t.status === "completed").length;
+        const parsed = JSON.parse(rawPlanner) as Record<string, { status?: string }[]>;
+        const todayTasks = Array.isArray(parsed[today]) ? parsed[today] : [];
+        plannerDoneCount = todayTasks.filter((t) => t.status === "completed").length;
       }
+      const rawRead = JSON.parse(localStorage.getItem("onago_read_articles_v1") || "[]");
+      if (Array.isArray(rawRead)) readArticlesCount = rawRead.length;
     } catch {
       // ignore
     }
@@ -198,6 +202,11 @@ export function buildMotherQuests(state: CommunityState, user: UserProfile): Mot
 
   const wallet = loadSnowflakeWallet();
   const hasDailyCheckin = wallet.lastCheckinDate === today;
+  const hasAnyUsefulActivity =
+    plannerDoneCount >= 1 ||
+    state.likesGivenCount >= 1 ||
+    myPostsCount >= 1 ||
+    readArticlesCount >= 1;
 
   const isClaimedOnce = (id: string) => state.claimedOnceIds.includes(id);
   const isClaimedToday = (id: string) => state.claimedDailyMap[id] === today;
@@ -206,11 +215,15 @@ export function buildMotherQuests(state: CommunityState, user: UserProfile): Mot
     {
       id: "daily_useful_checkin",
       title: "Kunlik foydali ona faolligi",
-      subtitle: "Bugun ilovaga kirdingiz — kunlik qor parchangizni oling",
+      subtitle: "Bugun 1 ta reja bajaring, maqola o‘qing yoki postga ❤️ bosing",
       rewardSnowflakes: 10,
       kind: "daily",
-      progressText: isClaimedToday("daily_useful_checkin") ? "Bugun olindi" : "Tayyor",
-      isReady: true,
+      progressText: isClaimedToday("daily_useful_checkin")
+        ? "Bugun olindi"
+        : hasAnyUsefulActivity
+        ? "Tayyor"
+        : "0/1 faollik",
+      isReady: hasAnyUsefulActivity,
       isClaimed: isClaimedToday("daily_useful_checkin"),
     },
     {
@@ -276,9 +289,18 @@ export function buildMotherQuests(state: CommunityState, user: UserProfile): Mot
 
 export function claimMotherQuest(
   quest: MotherQuest
-): { ok: boolean; state: CommunityState; earned: number } {
+): { ok: boolean; state: CommunityState; earned: number; error?: string } {
   const state = loadCommunityState();
   const today = todayKey();
+
+  if (!quest.isReady) {
+    return {
+      ok: false,
+      state,
+      earned: 0,
+      error: "Oldin vazifani bajaring! Shundan so‘ng Qor parchani olishingiz mumkin.",
+    };
+  }
 
   if (quest.kind === "once") {
     if (state.claimedOnceIds.includes(quest.id)) {

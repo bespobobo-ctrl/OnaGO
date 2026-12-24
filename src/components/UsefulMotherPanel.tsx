@@ -82,6 +82,7 @@ export function UsefulMotherPanel({
   const [allQuestsOpen, setAllQuestsOpen] = useState(false);
   const [readingPost, setReadingPost] = useState<CommunityPost | null>(null);
   const [rewardBanner, setRewardBanner] = useState("");
+  const [warningBanner, setWarningBanner] = useState("");
   const postsSectionRef = useRef<HTMLDivElement | null>(null);
 
   // Post composer state
@@ -116,23 +117,43 @@ export function UsefulMotherPanel({
   );
 
   const showRewardToast = (msg: string) => {
+    setWarningBanner("");
     setRewardBanner(msg);
     setTimeout(() => setRewardBanner(""), 3000);
   };
 
+  const showWarningToast = (msg: string) => {
+    setRewardBanner("");
+    setWarningBanner(msg);
+    setTimeout(() => setWarningBanner(""), 3400);
+  };
+
   const handleClaimQuest = (quest: MotherQuest) => {
-    if (!quest.isReady || quest.isClaimed) return;
+    if (quest.isClaimed) return;
+    if (!quest.isReady) {
+      hapticNotify("warning");
+      showWarningToast(
+        `Oldin vazifani bajaring: «${quest.title}» bajarilgach +${quest.rewardSnowflakes} ❄️ beriladi!`
+      );
+      return;
+    }
     const res = claimMotherQuest(quest);
     if (res.ok) {
       setState(res.state);
       hapticNotify("success");
       fireWinterCelebration();
       showRewardToast(`+${res.earned} Qor parcha hamyoningizga tushdi!`);
+    } else if (res.error) {
+      hapticNotify("warning");
+      showWarningToast(res.error);
     }
   };
 
   const handleQuestAction = (quest: MotherQuest) => {
-    hapticSelect();
+    hapticNotify("warning");
+    showWarningToast(
+      `Oldin vazifani bajaring: «${quest.title}» — shundan so‘ng +${quest.rewardSnowflakes} ❄️ olasiz!`
+    );
     setAllQuestsOpen(false);
     if (quest.id === "first_advice_post") {
       setComposerOpen(true);
@@ -140,7 +161,7 @@ export function UsefulMotherPanel({
       onOpenEditProfile();
     } else if (quest.id === "verify_telegram_phone") {
       onOpenVerifyPhone();
-    } else if (quest.id === "support_mothers") {
+    } else if (quest.id === "support_mothers" || quest.id === "daily_useful_checkin") {
       postsSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
     } else if (quest.id === "planner_task_done") {
       onNavigateToPlanner?.();
@@ -220,7 +241,7 @@ export function UsefulMotherPanel({
 
   return (
     <section className="space-y-3.5">
-      {/* LIVE REWARD TOAST */}
+      {/* LIVE REWARD & REQUIREMENT WARNING TOASTS */}
       <AnimatePresence>
         {rewardBanner && (
           <motion.div
@@ -231,6 +252,17 @@ export function UsefulMotherPanel({
           >
             <Snowflake className="w-4 h-4 shrink-0 text-amber-200" />
             <span>{rewardBanner}</span>
+          </motion.div>
+        )}
+        {warningBanner && (
+          <motion.div
+            initial={{ opacity: 0, y: -8, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -8 }}
+            className="rounded-2xl bg-amber-500/18 border border-amber-400/40 px-3.5 py-2.5 text-xs font-extrabold text-amber-300 shadow-lg flex items-center gap-2"
+          >
+            <Flame className="w-4 h-4 shrink-0 text-amber-300" />
+            <span>{warningBanner}</span>
           </motion.div>
         )}
       </AnimatePresence>
