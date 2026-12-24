@@ -21,6 +21,13 @@ import {
   Globe,
   Check,
   Type,
+  Mic,
+  MicOff,
+  Volume2,
+  VolumeX,
+  Baby,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import { Article, Product } from "@/lib/types";
 import { formatUZS } from "@/lib/api";
@@ -52,6 +59,86 @@ interface Props {
 const SAVED_ARTICLES_KEY = "onago_saved_articles_v1";
 const READ_ARTICLES_KEY = "onago_read_articles_v1";
 const MILESTONES_KEY = "onago_dev_milestones_v1";
+const SEEN_STORIES_KEY = "onago_seen_stories_v1";
+const CHILD_BIRTH_KEY = "onago_child_birthdate_v1";
+
+interface AdviceStory {
+  id: string;
+  label: string;
+  emoji: string;
+  gradient: string;
+  headline: string;
+  body: string;
+  actionTip: string;
+  articleCategory?: string;
+}
+
+const ADVICE_STORIES: AdviceStory[] = [
+  {
+    id: "st-daily",
+    label: "Kun maslahati",
+    emoji: "🌷",
+    gradient: "from-[#e87ca4] via-[#c74f79] to-[#7c2749]",
+    headline: "Bugun o‘zingizga 15 daqiqa sokinlik bering",
+    body: "Baxtli va xotirjam ona — farzand uchun eng katta tayanch. Bir piyola iliq choy ichib, telefonsiz 15 daqiqa dam olish stress gormonini 30% gacha pasaytiradi.",
+    actionTip: "Bugungi maqsad: 1 ta kichik ishni kechiktirib, o‘zingizga vaqt ajrating.",
+  },
+  {
+    id: "st-sleep",
+    label: "Bola uyqusi",
+    emoji: "🌙",
+    gradient: "from-[#5b5ce6] via-[#4a3f9f] to-[#241b54]",
+    headline: "Tinch uyqu uchun 3 oltin qoida",
+    body: "Xona harorati 20–22°C, kechki soat 20:00 dan keyin ekranlarni o‘chirish va har kuni bir xil allalash marosimi bolaning chuqur uxlashini ta’minlaydi.",
+    actionTip: "Maqola bo‘limida pediatr tavsiyasini to‘liq o‘qing.",
+    articleCategory: "Bola tarbiyasi",
+  },
+  {
+    id: "st-montessori",
+    label: "Rivojlanish",
+    emoji: "🧸",
+    gradient: "from-[#f08b57] via-[#d95d87] to-[#8f2d56]",
+    headline: "Kuniga 15 daqiqa Montessori o‘yini",
+    body: "Qimmat kurslarsiz ham uyda rangli sorter, yog‘och piramida va rasmli kartochkalar bilan bolaning nutqi va mayda motorikasini tez rivojlantirish mumkin.",
+    actionTip: "Bugun bolangizga o‘zi tanlov qilish imkonini bering.",
+    articleCategory: "Bolalar rivojlanishi",
+  },
+  {
+    id: "st-income",
+    label: "Uyda daromad",
+    emoji: "💎",
+    gradient: "from-[#248466] via-[#1c6b5a] to-[#123d38]",
+    headline: "Telefon orqali uyda daromad topish",
+    body: "Canva dizayn, Telegram do‘konlar uchun o‘zbekcha matnlar yozish va AI vositalari yordamida kuniga 2 soat ajratib qo‘shimcha daromad boshlash mumkin.",
+    actionTip: "OnaAI bo‘limida tayyor vositalarni sinab ko‘ring.",
+    articleCategory: "Uyda daromad",
+  },
+  {
+    id: "st-health",
+    label: "Salomatlik",
+    emoji: "🩺",
+    gradient: "from-[#d45b84] via-[#a33b68] to-[#521a35]",
+    headline: "Qishda immunitetni tabiiy kuchaytirish",
+    body: "Har kuni 20 daqiqa toza havoda sayr, xonani shamollatish, yetarli iliq suv va D vitamini (shifokor tavsiyasi bilan) bolani shamollashdan asraydi.",
+    actionTip: "Xavfli belgilar bo‘lsa, har doim pediatrga murojaat qiling.",
+  },
+];
+
+function formatChildAgeUz(birthIso: string): { text: string; months: number } | null {
+  if (!birthIso) return null;
+  const birth = new Date(birthIso);
+  if (Number.isNaN(birth.getTime())) return null;
+  const now = new Date();
+  let months =
+    (now.getFullYear() - birth.getFullYear()) * 12 + (now.getMonth() - birth.getMonth());
+  if (now.getDate() < birth.getDate()) months -= 1;
+  if (months < 0) return { text: "Hali tug‘ilmagan (kutilyapti 🤰)", months: 0 };
+  const years = Math.floor(months / 12);
+  const remMonths = months % 12;
+  if (years === 0) return { text: `${Math.max(1, remMonths)} oylik`, months };
+  if (remMonths === 0) return { text: `${years} yosh`, months };
+  return { text: `${years} yosh ${remMonths} oy`, months };
+}
 
 const USEFUL_SERVICES = [
   {
@@ -161,6 +248,116 @@ export function ContentTab({
   const [readProgress, setReadProgress] = useState(0);
   const [fontScale, setFontScale] = useState<0 | 1 | 2>(1);
   const [rewardToast, setRewardToast] = useState("");
+  const [isSpeaking, setIsSpeaking] = useState(false);
+
+  // 2026 Stories, Voice Search & Child Age Calculator
+  const [activeStoryIdx, setActiveStoryIdx] = useState<number | null>(null);
+  const [seenStoryIds, setSeenStoryIds] = useState<string[]>(() =>
+    loadStringSet(SEEN_STORIES_KEY)
+  );
+  const [isListening, setIsListening] = useState(false);
+  const [voiceHint, setVoiceHint] = useState("");
+  const [childBirthDate, setChildBirthDate] = useState<string>(() => {
+    if (typeof window === "undefined") return "";
+    return localStorage.getItem(CHILD_BIRTH_KEY) || "";
+  });
+
+  const childAgeInfo = useMemo(() => formatChildAgeUz(childBirthDate), [childBirthDate]);
+
+  // Stop speech when closing reader
+  useEffect(() => {
+    if (!selectedArticle && typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+      setIsSpeaking(false);
+    }
+  }, [selectedArticle]);
+
+  // Auto-advance Stories every 6 seconds
+  useEffect(() => {
+    if (activeStoryIdx === null) return;
+    const story = ADVICE_STORIES[activeStoryIdx];
+    if (story && !seenStoryIds.includes(story.id)) {
+      const next = [...seenStoryIds, story.id];
+      setSeenStoryIds(next);
+      localStorage.setItem(SEEN_STORIES_KEY, JSON.stringify(next));
+    }
+    const timer = setTimeout(() => {
+      setActiveStoryIdx((prev) =>
+        prev === null ? null : prev + 1 < ADVICE_STORIES.length ? prev + 1 : null
+      );
+    }, 6000);
+    return () => clearTimeout(timer);
+  }, [activeStoryIdx, seenStoryIds]);
+
+  const handleVoiceSearch = () => {
+    if (typeof window === "undefined") return;
+    type SpeechRecCtor = new () => {
+      lang: string;
+      interimResults: boolean;
+      maxAlternatives: number;
+      onresult: ((ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+      onerror: (() => void) | null;
+      onend: (() => void) | null;
+      start: () => void;
+    };
+    const win = window as unknown as {
+      SpeechRecognition?: SpeechRecCtor;
+      webkitSpeechRecognition?: SpeechRecCtor;
+    };
+    const Rec = win.SpeechRecognition || win.webkitSpeechRecognition;
+    if (!Rec) {
+      setVoiceHint("Bu brauzerda ovozli qidiruv qo‘llab-quvvatlanmaydi.");
+      setTimeout(() => setVoiceHint(""), 2600);
+      return;
+    }
+    try {
+      const recognition = new Rec();
+      recognition.lang = "uz-UZ";
+      recognition.interimResults = false;
+      recognition.maxAlternatives = 1;
+      setIsListening(true);
+      setVoiceHint("Gapiring, eshityapman...");
+      hapticImpact("medium");
+      recognition.onresult = (ev) => {
+        const spoken = ev.results?.[0]?.[0]?.transcript || "";
+        if (spoken.trim()) {
+          setSearchQuery(spoken.trim());
+          setSubTab("articles");
+          hapticNotify("success");
+        }
+      };
+      recognition.onerror = () => {
+        setIsListening(false);
+        setVoiceHint("Ovoz aniqlanmadi, qayta urinib ko‘ring.");
+        setTimeout(() => setVoiceHint(""), 2400);
+      };
+      recognition.onend = () => {
+        setIsListening(false);
+        setVoiceHint("");
+      };
+      recognition.start();
+    } catch {
+      setIsListening(false);
+    }
+  };
+
+  const toggleSpeakArticle = (article: Article) => {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    hapticImpact("light");
+    if (isSpeaking) {
+      window.speechSynthesis.cancel();
+      setIsSpeaking(false);
+      return;
+    }
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(`${article.title}. ${article.content}`);
+    utter.lang = "uz-UZ";
+    utter.rate = 0.96;
+    utter.onend = () => setIsSpeaking(false);
+    utter.onerror = () => setIsSpeaking(false);
+    setIsSpeaking(true);
+    window.speechSynthesis.speak(utter);
+  };
 
   useEffect(() => {
     setCommunityPosts(loadCommunityState().posts);
@@ -303,6 +500,44 @@ export function ContentTab({
         </button>
       </div>
 
+      {/* 2026 INSTAGRAM/UZUM STYLE DAILY ADVICE STORIES RING BAR */}
+      <div className="flex gap-3 overflow-x-auto no-scrollbar pb-1">
+        {ADVICE_STORIES.map((st, idx) => {
+          const seen = seenStoryIds.includes(st.id);
+          return (
+            <motion.button
+              key={st.id}
+              type="button"
+              whileTap={{ scale: 0.92 }}
+              onClick={() => {
+                hapticSelect();
+                setActiveStoryIdx(idx);
+              }}
+              className="flex flex-col items-center gap-1.5 shrink-0 w-[68px]"
+            >
+              <div
+                className={`p-[2.5px] rounded-full ${
+                  seen
+                    ? "bg-[var(--app-border-subtle)]"
+                    : "bg-gradient-to-tr from-[#f59e0b] via-[#e57fa3] to-[#d45b84] shadow-md"
+                }`}
+              >
+                <div className="flex h-[54px] w-[54px] items-center justify-center rounded-full bg-[var(--app-bg)] p-0.5">
+                  <div
+                    className={`flex h-full w-full items-center justify-center rounded-full bg-gradient-to-br ${st.gradient} text-xl shadow-inner`}
+                  >
+                    {st.emoji}
+                  </div>
+                </div>
+              </div>
+              <span className="text-[10px] font-bold text-center leading-tight line-clamp-1 w-full">
+                {st.label}
+              </span>
+            </motion.button>
+          );
+        })}
+      </div>
+
       {/* 2026 SPRING 4-WAY SEGMENTED TABS */}
       <div className="grid grid-cols-4 gap-1 rounded-full card-surface p-1.5">
         {(
@@ -345,23 +580,45 @@ export function ContentTab({
       {/* =================================================================== */}
       {subTab === "articles" && (
         <div className="space-y-3.5">
-          {/* Search Bar */}
-          <div className="relative card-surface rounded-2xl">
-            <Search className="w-4 h-4 text-[var(--app-muted)] absolute left-3.5 top-1/2 -translate-y-1/2" />
-            <input
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Mavzu qidiring (uyqu, tarbiya, daromad...)"
-              className="w-full bg-transparent pl-10 pr-9 py-2.5 text-xs font-semibold outline-none"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery("")}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--app-muted)]"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
+          {/* Search Bar + 2026 Uzbek Voice Search */}
+          <div className="space-y-1">
+            <div className="relative card-surface rounded-2xl flex items-center">
+              <Search className="w-4 h-4 text-[var(--app-muted)] absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Mavzu qidiring yoki mikrofonni bosing..."
+                className="w-full bg-transparent pl-10 pr-20 py-2.5 text-xs font-semibold outline-none"
+              />
+              <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery("")}
+                    aria-label="Tozalash"
+                    className="flex h-7 w-7 items-center justify-center rounded-full soft-surface text-[var(--app-muted)]"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handleVoiceSearch}
+                  aria-label="Ovozli qidiruv"
+                  className={`flex h-8 w-8 items-center justify-center rounded-full transition ${
+                    isListening
+                      ? "bg-red-500 text-white animate-pulse shadow-md"
+                      : "soft-surface text-[var(--app-primary)]"
+                  }`}
+                >
+                  {isListening ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
+                </button>
+              </div>
+            </div>
+            {voiceHint && (
+              <div className="px-2 text-[10.5px] font-bold text-[var(--app-primary)]">
+                🎙️ {voiceHint}
+              </div>
             )}
           </div>
 
@@ -663,6 +920,33 @@ export function ContentTab({
       {/* =================================================================== */}
       {subTab === "calendar" && (
         <div className="space-y-3.5">
+          {/* Child Birth Date & Exact Age Calculator */}
+          <div className="card-surface rounded-[24px] p-3.5 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl soft-surface text-[var(--app-primary)]">
+                <Baby className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-[11px] font-bold text-[var(--app-muted)]">
+                  Farzand yoshi hisoblagichi
+                </div>
+                <div className="text-xs font-extrabold truncate">
+                  {childAgeInfo ? `Farzandingiz: ${childAgeInfo.text}` : "Tug‘ilgan sanani tanlang"}
+                </div>
+              </div>
+            </div>
+            <input
+              type="date"
+              value={childBirthDate}
+              onChange={(e) => {
+                setChildBirthDate(e.target.value);
+                localStorage.setItem(CHILD_BIRTH_KEY, e.target.value);
+              }}
+              aria-label="Farzand tug‘ilgan sanasi"
+              className="rounded-xl soft-surface px-2.5 py-1.5 text-[11px] font-bold outline-none shrink-0"
+            />
+          </div>
+
           {/* Interactive Milestone Progress Card */}
           <div className="rounded-[26px] blossom-hero specular-rim p-4 text-white space-y-2.5">
             <div className="flex items-center justify-between">
@@ -818,6 +1102,23 @@ export function ContentTab({
                 </span>
 
                 <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => toggleSpeakArticle(selectedArticle)}
+                    aria-label="Audio tinglash"
+                    className={`inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-[11px] font-extrabold transition ${
+                      isSpeaking
+                        ? "blossom-hero text-white shadow-sm"
+                        : "soft-surface text-[var(--app-primary)]"
+                    }`}
+                  >
+                    {isSpeaking ? (
+                      <VolumeX className="w-3.5 h-3.5" />
+                    ) : (
+                      <Volume2 className="w-3.5 h-3.5" />
+                    )}
+                    <span>{isSpeaking ? "Stop" : "Tinglash"}</span>
+                  </button>
                   <button
                     type="button"
                     onClick={() => {
@@ -984,6 +1285,136 @@ export function ContentTab({
               </div>
             </motion.div>
           </div>
+        )}
+      </AnimatePresence>
+
+      {/* 2026 FULL-SCREEN INTERACTIVE ADVICE STORY VIEWER */}
+      <AnimatePresence>
+        {activeStoryIdx !== null && ADVICE_STORIES[activeStoryIdx] && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[75] flex items-center justify-center bg-black/92 backdrop-blur-md p-3"
+          >
+            {(() => {
+              const st = ADVICE_STORIES[activeStoryIdx];
+              return (
+                <motion.div
+                  key={st.id}
+                  initial={{ scale: 0.94, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  exit={{ scale: 0.94, opacity: 0 }}
+                  className={`relative w-full max-w-md h-[82vh] max-h-[680px] rounded-[34px] overflow-hidden bg-gradient-to-br ${st.gradient} text-white p-5 flex flex-col justify-between shadow-2xl`}
+                >
+                  {/* Top Progress Segments */}
+                  <div className="space-y-3">
+                    <div className="grid grid-cols-5 gap-1.5">
+                      {ADVICE_STORIES.map((s, idx) => (
+                        <div
+                          key={s.id}
+                          className="h-1 rounded-full bg-white/25 overflow-hidden"
+                        >
+                          {idx < activeStoryIdx ? (
+                            <div className="h-full w-full bg-white" />
+                          ) : idx === activeStoryIdx ? (
+                            <motion.div
+                              key={st.id}
+                              initial={{ width: "0%" }}
+                              animate={{ width: "100%" }}
+                              transition={{ duration: 6, ease: "linear" }}
+                              className="h-full bg-white"
+                            />
+                          ) : null}
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white/20 text-lg backdrop-blur-md">
+                          {st.emoji}
+                        </span>
+                        <div>
+                          <div className="text-xs font-extrabold">{st.label}</div>
+                          <div className="text-[10px] text-white/75">OnaGo • Kunlik hikoya</div>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setActiveStoryIdx(null)}
+                        aria-label="Yopish"
+                        className="flex h-8 w-8 items-center justify-center rounded-full bg-black/25 text-white backdrop-blur-md"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Center Editorial Story Content */}
+                  <div className="space-y-4 my-auto">
+                    <div className="text-5xl">{st.emoji}</div>
+                    <h2 className="text-2xl font-extrabold leading-tight tracking-tight">
+                      {st.headline}
+                    </h2>
+                    <p className="text-sm leading-relaxed text-white/90">{st.body}</p>
+                    <div className="rounded-2xl bg-black/22 p-3.5 text-xs font-bold text-amber-100 backdrop-blur-md border border-white/15">
+                      ✨ {st.actionTip}
+                    </div>
+                  </div>
+
+                  {/* Bottom Controls */}
+                  <div className="flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      disabled={activeStoryIdx === 0}
+                      onClick={() => setActiveStoryIdx((i) => (i && i > 0 ? i - 1 : 0))}
+                      className="flex h-10 w-10 items-center justify-center rounded-full bg-white/18 disabled:opacity-30"
+                      aria-label="Oldingi"
+                    >
+                      <ChevronLeft className="w-5 h-5" />
+                    </button>
+
+                    {st.articleCategory ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          hapticImpact("light");
+                          setCategory(st.articleCategory!);
+                          setSubTab("articles");
+                          setActiveStoryIdx(null);
+                        }}
+                        className="flex-1 rounded-full bg-white py-2.5 text-xs font-extrabold text-[#1f161a] shadow-lg active:scale-95 transition"
+                      >
+                        Mavzu maqolalarini ochish →
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setActiveStoryIdx(null)}
+                        className="flex-1 rounded-full bg-white/22 py-2.5 text-xs font-extrabold text-white backdrop-blur-md"
+                      >
+                        Tushunarli 🌷
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setActiveStoryIdx((i) =>
+                          i !== null && i + 1 < ADVICE_STORIES.length ? i + 1 : null
+                        )
+                      }
+                      className="flex h-10 w-10 items-center justify-center rounded-full bg-white/18"
+                      aria-label="Keyingi"
+                    >
+                      <ChevronRight className="w-5 h-5" />
+                    </button>
+                  </div>
+                </motion.div>
+              );
+            })()}
+          </motion.div>
         )}
       </AnimatePresence>
 
